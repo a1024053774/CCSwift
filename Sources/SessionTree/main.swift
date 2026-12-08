@@ -25,14 +25,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKScriptMessageHandler
     private var hiddenByUser = false
     private var pageReady = false
 
-    static let collapsedWidth: CGFloat = 30
+    static let collapsedWidth: CGFloat = 40
     static let gap: CGFloat = 6
 
     func applicationDidFinishLaunching(_ note: Notification) {
         buildPanel()
         buildStatusItem()
         tracker.onChange = { [weak self] in self?.place() }
-        watcher = FolderWatcher(paths: [SessionIndex.root.path, TreeStore.dir.path]) { [weak self] in self?.push() }
+        watcher = FolderWatcher(paths: [SessionIndex.root.path, TreeStore.dir.path, SessionIndex.transcripts.path]) { [weak self] in self?.push() }
         place()
     }
 
@@ -49,17 +49,42 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKScriptMessageHandler
         panel.hasShadow = true
         panel.collectionBehavior = [.fullScreenAuxiliary, .moveToActiveSpace]
 
+        // The system's own sidebar material behind a transparent page: the panel looks like part
+        // of macOS and follows light, dark and the desktop behind it.
+        let glass = NSVisualEffectView(frame: NSRect(x: 0, y: 0, width: settings.width, height: 600))
+        glass.material = .sidebar
+        glass.blendingMode = .behindWindow
+        glass.state = .active
+        glass.wantsLayer = true
+        glass.layer?.cornerRadius = 12
+        glass.layer?.masksToBounds = true
+        glass.maskImage = Self.roundedMask(radius: 12)
+        panel.contentView = glass
+
         let config = WKWebViewConfiguration()
         config.userContentController.add(self, name: "st")
-        web = PanelWebView(frame: panel.contentView!.bounds, configuration: config)
+        web = PanelWebView(frame: glass.bounds, configuration: config)
         web.autoresizingMask = [.width, .height]
         web.setValue(false, forKey: "drawsBackground")
         web.navigationDelegate = self
-        panel.contentView = web
+        glass.addSubview(web)
 
         if let page = Bundle.main.url(forResource: "index", withExtension: "html", subdirectory: "Web") {
             web.loadFileURL(page, allowingReadAccessTo: page.deletingLastPathComponent())
         }
+    }
+
+    /// A stretchable rounded-rectangle mask, so the material's corners are rounded too.
+    static func roundedMask(radius: CGFloat) -> NSImage {
+        let edge = radius * 2 + 1
+        let image = NSImage(size: NSSize(width: edge, height: edge), flipped: false) { rect in
+            NSColor.black.set()
+            NSBezierPath(roundedRect: rect, xRadius: radius, yRadius: radius).fill()
+            return true
+        }
+        image.capInsets = NSEdgeInsets(top: radius, left: radius, bottom: radius, right: radius)
+        image.resizingMode = .stretch
+        return image
     }
 
     /// Sits the panel against Claude's window, on the chosen side; outside the window when the
@@ -129,9 +154,105 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKScriptMessageHandler
             push()
         case "askAccessibility":
             tracker.askForAccessibility()
+        case "copy":
+            if let text = body["text"] as? String {
+                NSPasteboard.general.clearContents()
+                NSPasteboard.general.setString(text, forType: .string)
+            }
+        case "reveal":
+            if let path = body["path"] as? String { NSWorkspace.shared.activateFileViewerSelecting([URL(fileURLWithPath: path)]) }
+        case "menu":
+            showMenu(body)
+        case "pickColor":
+            pickColor(request: body["request"] as? String ?? "", hex: body["hex"] as? String ?? "#3b82f6")
         default:
             break
         }
+    }
+
+    // MARK: native menus and colour picking
+
+    /// Shows a menu the page described: items {id, title, color?, checked?, destructive?,
+    /// separator?, items?}. The choice goes back as ST.menuDone(request, id).
+    private func showMenu(_ body: [String: Any]) {
+        guard let items = body["items"] as? [[String: Any]] else { return }
+        let request = body["request"] as? String ?? ""
+        let menu = buildMenu(items, request: request)
+        let x = (body["x"] as? Double) ?? 0, y = (body["y"] as? Double) ?? 0
+        let point = NSPoint(x: x, y: web.isFlipped ? y : web.bounds.height - y)
+        menuPickedSomething = false
+        menu.popUp(positioning: nil, at: point, in: web)
+        // popUp returns once the menu closes; a menu closed without a pick still answers.
+        if !menuPickedSomething { web.evaluateJavaScript("window.ST && ST.menuDone(\(Self.jsString(request)), null)") }
+    }
+
+    private func buildMenu(_ items: [[String: Any]], request: String) -> NSMenu {
+        let menu = NSMenu()
+        menu.autoenablesItems = false
+        for spec in items {
+            if spec["separator"] as? Bool == true { menu.addItem(.separator()); continue }
+            if let label = spec["label"] as? String {
+                let header = NSMenuItem(title: label, action: nil, keyEquivalent: "")
+                header.isEnabled = false
+                menu.addItem(header); continue
+            }
+            let item = NSMenuItem(title: spec["title"] as? String ?? "", action: #selector(menuPicked(_:)), keyEquivalent: "")
+            item.target = self
+            item.representedObject = [request, spec["id"] as? String ?? ""]
+            item.state = (spec["checked"] as? Bool == true) ? .on : .off
+            if let hex = spec["color"] as? String { item.image = Self.swatch(hex) }
+            if spec["destructive"] as? Bool == true {
+                item.attributedTitle = NSAttributedString(string: item.title, attributes: [.foregroundColor: NSColor.systemRed])
+            }
+            if let sub = spec["items"] as? [[String: Any]] {
+                item.action = nil
+                item.submenu = buildMenu(sub, request: request)
+            }
+            menu.addItem(item)
+        }
+        return menu
+    }
+
+    private var menuPickedSomething = false
+
+    @objc private func menuPicked(_ item: NSMenuItem) {
+        menuPickedSomething = true
+        guard let pair = item.representedObject as? [String], pair.count == 2 else { return }
+        web.evaluateJavaScript("window.ST && ST.menuDone(\(Self.jsString(pair[0])), \(Self.jsString(pair[1])))")
+    }
+
+    static func swatch(_ hex: String) -> NSImage {
+        NSImage(size: NSSize(width: 12, height: 12), flipped: false) { rect in
+            (NSColor(hex: hex) ?? .gray).setFill()
+            NSBezierPath(ovalIn: rect.insetBy(dx: 0.5, dy: 0.5)).fill()
+            return true
+        }
+    }
+
+    static func jsString(_ s: String) -> String {
+        let data = (try? JSONSerialization.data(withJSONObject: [s])) ?? Data("[\"\"]".utf8)
+        return String(String(decoding: data, as: UTF8.self).dropFirst().dropLast())
+    }
+
+    private var colorRequest = ""
+
+    /// The system colour picker; each pick goes back as ST.colorDone(request, "#rrggbb").
+    private func pickColor(request: String, hex: String) {
+        colorRequest = request
+        let picker = NSColorPanel.shared
+        picker.showsAlpha = false
+        picker.color = NSColor(hex: hex) ?? .systemBlue
+        picker.setTarget(self)
+        picker.setAction(#selector(colorChanged(_:)))
+        picker.isContinuous = false
+        NSApp.activate(ignoringOtherApps: true)
+        picker.orderFront(nil)
+    }
+
+    @objc private func colorChanged(_ picker: NSColorPanel) {
+        guard let c = picker.color.usingColorSpace(.sRGB) else { return }
+        let hex = String(format: "#%02x%02x%02x", Int(round(c.redComponent * 255)), Int(round(c.greenComponent * 255)), Int(round(c.blueComponent * 255)))
+        web.evaluateJavaScript("window.ST && ST.colorDone(\(Self.jsString(colorRequest)), \(Self.jsString(hex)))")
     }
 
     // MARK: menu bar
@@ -156,6 +277,31 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKScriptMessageHandler
     @objc private func dockLeft() { settings.side = "left"; settings.save(); place(); push() }
     @objc private func dockRight() { settings.side = "right"; settings.save(); place(); push() }
     @objc private func askAX() { tracker.askForAccessibility() }
+}
+
+extension NSColor {
+    convenience init?(hex: String) {
+        var text = hex.trimmingCharacters(in: .whitespaces)
+        if text.hasPrefix("#") { text.removeFirst() }
+        if text.count == 3 { text = text.map { "\($0)\($0)" }.joined() }
+        guard text.count == 6, let value = UInt32(text, radix: 16) else { return nil }
+        self.init(srgbRed: CGFloat((value >> 16) & 0xff) / 255, green: CGFloat((value >> 8) & 0xff) / 255,
+                  blue: CGFloat(value & 0xff) / 255, alpha: 1)
+    }
+}
+
+// `SessionTree --dump-status` prints each session's status as the panel sees it, for checking
+// the status rules against Claude's own view.
+if CommandLine.arguments.contains("--dump-json") {
+    let rows = SessionIndex().read().rows
+    print(String(decoding: (try? JSONEncoder().encode(rows)) ?? Data(), as: UTF8.self))
+    exit(0)
+}
+if CommandLine.arguments.contains("--dump-status") {
+    for row in SessionIndex().read().rows.sorted(by: { $0.lastActivityAt > $1.lastActivityAt }).prefix(40) {
+        print(row.id, row.status, row.title)
+    }
+    exit(0)
 }
 
 let app = NSApplication.shared

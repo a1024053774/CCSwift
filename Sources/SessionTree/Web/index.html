@@ -5,266 +5,252 @@
 <meta name="color-scheme" content="light dark">
 <title>Session Tree</title>
 <style>
-/* The panel is the product page's demo made real: Claude's warm canvas, folders as colour
-   zones (a tint of the folder's colour behind everything filed in it), two status lamps,
-   dates in mono. Light and dark follow the system. */
+/* A binder on the edge of Claude's window. The outer edge carries one coloured index tab per
+   group, like the tabs of a ring binder; the pages inside stay quiet: system type on the
+   macOS sidebar material, a small colour rail per group, monogram squares for projects,
+   and status that only speaks up when something needs you. Folded, only the tabs remain. */
 :root {
   color-scheme: light dark;
-  --bg: light-dark(#f7f3ec, #1a1612);
-  --bg-2: light-dark(#efe8dc, #221d18);
-  --ink: light-dark(#1c1712, #f3ede3);
-  --sub: light-dark(#6c6457, #a59a8b);
-  --faint: light-dark(#a49b8d, #6d6457);
-  --line: light-dark(#e0d7c8, #322b24);
-  --hover: light-dark(rgb(28 23 18 / .06), rgb(243 237 227 / .07));
-  --menu: light-dark(#fffcf6, #2a241e);
-  --run: #22c55e;
-  --wait: #f97316;
-  --f: -apple-system, "PingFang SC", "Helvetica Neue", system-ui, sans-serif;
+  --ink: light-dark(rgb(0 0 0 / .86), rgb(255 255 255 / .9));
+  --ink-2: light-dark(rgb(0 0 0 / .55), rgb(255 255 255 / .56));
+  --ink-3: light-dark(rgb(0 0 0 / .32), rgb(255 255 255 / .32));
+  --fill: light-dark(rgb(0 0 0 / .05), rgb(255 255 255 / .07));
+  --fill-2: light-dark(rgb(0 0 0 / .08), rgb(255 255 255 / .11));
+  --line: light-dark(rgb(0 0 0 / .08), rgb(255 255 255 / .09));
+  --page: light-dark(rgb(255 255 255 / .38), rgb(30 30 30 / .32));
+  --run: #30b85a;
+  --ask: #f2780c;
+  --unread: #0a84ff;
+  --f: -apple-system, BlinkMacSystemFont, "SF Pro Text", "PingFang SC", sans-serif;
   --mono: ui-monospace, "SF Mono", Menlo, monospace;
-  --ease: cubic-bezier(.23, 1, .32, 1);
+  --ease: cubic-bezier(.2, .8, .2, 1);
+  --tabs: 40px;
 }
 * { box-sizing: border-box; }
 html, body { margin: 0; height: 100%; background: transparent; }
 body {
-  font: 13px/1.45 var(--f); color: var(--ink); -webkit-font-smoothing: antialiased;
-  user-select: none; -webkit-user-select: none; overflow: hidden;
+  font: 13px/1.35 var(--f); color: var(--ink); -webkit-font-smoothing: antialiased;
+  -webkit-user-select: none; user-select: none; overflow: hidden; cursor: default;
 }
-button { font: inherit; color: inherit; background: none; border: 0; padding: 0; cursor: pointer; }
-:focus-visible { outline: 2px solid var(--wait); outline-offset: 1px; border-radius: 6px; }
-.shell {
-  position: absolute; inset: 0; display: flex; flex-direction: column;
-  background: var(--bg); border: 1px solid var(--line); border-radius: 14px; overflow: hidden;
-}
+button { font: inherit; color: inherit; background: none; border: 0; padding: 0; cursor: default; text-align: left; }
+:focus-visible { outline: 2px solid -webkit-focus-ring-color; outline-offset: -2px; border-radius: 6px; }
 
-/* ---------- header ---------- */
-.head { display: flex; align-items: center; gap: 4px; padding: 10px 10px 6px 14px; }
-.head h1 { margin: 0; flex: 1; font-size: 13px; font-weight: 650; letter-spacing: -.01em; display: flex; align-items: center; gap: 8px; }
-.logo { width: 16px; height: 16px; flex: none; }
-.ib { width: 26px; height: 26px; border-radius: 7px; display: grid; place-items: center; color: var(--sub); }
-.ib:hover { background: var(--hover); color: var(--ink); }
-.ib svg { width: 15px; height: 15px; }
-.ib.spin svg { animation: spin .6s var(--ease); }
-@keyframes spin { to { rotate: 360deg; } }
+/* ---------- binder: tabs column + pages ---------- */
+.binder { position: absolute; inset: 0; display: flex; }
+body.left .binder { flex-direction: row-reverse; }
+.pages { flex: 1; min-width: 0; display: flex; flex-direction: column; background: var(--page); }
+body.right .pages { border-right: 1px solid var(--line); }
+body.left .pages { border-left: 1px solid var(--line); }
+body.folded .pages { display: none; }
 
-.bar { padding: 2px 10px 8px; display: grid; gap: 8px; }
-.chips { display: flex; gap: 4px; }
-.chip {
-  flex: 1; display: inline-flex; align-items: center; justify-content: center; gap: 5px;
-  height: 26px; border-radius: 8px; font-size: 12px; color: var(--sub); background: var(--bg-2);
+.tabs {
+  width: var(--tabs); flex: none; display: flex; flex-direction: column; align-items: center;
+  gap: 6px; padding: 10px 0 10px; overflow-y: auto; scrollbar-width: none;
 }
-.chip:hover { color: var(--ink); }
-.chip[aria-pressed="true"] { background: var(--ink); color: var(--bg); }
-.chip .n { font: 11px var(--mono); opacity: .8; }
-.search {
-  width: 100%; height: 28px; border-radius: 8px; border: 1px solid var(--line); background: var(--bg-2);
-  color: var(--ink); font: inherit; padding: 0 10px; outline: none;
-  user-select: text; -webkit-user-select: text;
+.tabs::-webkit-scrollbar { display: none; }
+.tab {
+  position: relative; width: 24px; min-height: 54px; border-radius: 7px; padding: 9px 0;
+  background: var(--c); color: var(--on); display: flex; align-items: center; justify-content: center;
+  font: 600 11px/1 var(--f); letter-spacing: .04em;
+  writing-mode: vertical-rl; text-orientation: mixed;
+  box-shadow: inset 0 0 0 .5px rgb(0 0 0 / .12), 0 1px 2px rgb(0 0 0 / .12);
+  opacity: .72; transition: opacity .2s, translate .25s var(--ease), width .25s var(--ease);
 }
-.search:focus { border-color: var(--faint); }
+.tab:hover { opacity: .95; }
+.tab.on { opacity: 1; width: 28px; }
+body.right .tab.on { translate: -2px 0; }
+body.left .tab.on { translate: 2px 0; }
+.tab.drop { opacity: 1; outline: 2px solid var(--c); outline-offset: 2px; }
+.tab .badge {
+  writing-mode: horizontal-tb; position: absolute; top: -5px; right: -6px; min-width: 15px; height: 15px; padding: 0 4px;
+  border-radius: 8px; background: var(--ask); color: #fff; font: 600 9.5px/15px var(--f); text-align: center;
+  box-shadow: 0 0 0 1.5px light-dark(#f4f4f4, #2a2a2a);
+}
+.tab.unfiled { background: transparent; color: var(--ink-2); box-shadow: inset 0 0 0 1px var(--ink-3); }
+.tabs .spacer { flex: 1; }
+.tabtool { width: 26px; height: 26px; border-radius: 7px; display: grid; place-items: center; color: var(--ink-2); flex: none; }
+.tabtool:hover { background: var(--fill-2); color: var(--ink); }
+.tabtool svg { width: 15px; height: 15px; }
 
-.note {
-  margin: 0 10px 8px; padding: 8px 10px; border-radius: 9px; background: var(--bg-2); color: var(--sub);
-  font-size: 12px; display: flex; gap: 8px; align-items: center;
+/* ---------- top of the pages ---------- */
+.top { padding: 10px 10px 8px; display: grid; gap: 8px; border-bottom: 1px solid var(--line); }
+.searchbox { display: flex; align-items: center; gap: 6px; height: 28px; padding: 0 8px; border-radius: 8px; background: var(--fill); }
+.searchbox svg { width: 13px; height: 13px; color: var(--ink-3); flex: none; }
+.searchbox input {
+  flex: 1; min-width: 0; border: 0; outline: 0; background: none; color: var(--ink); font: inherit;
+  -webkit-user-select: text; user-select: text;
 }
-.note button { color: var(--ink); text-decoration: underline; text-underline-offset: 2px; flex: none; }
+.searchbox input::placeholder { color: var(--ink-3); }
+.seg { display: grid; grid-template-columns: repeat(3, 1fr); padding: 2px; border-radius: 8px; background: var(--fill); }
+.seg button { height: 22px; border-radius: 6px; display: flex; align-items: center; justify-content: center; gap: 5px; font-size: 11.5px; color: var(--ink-2); }
+.seg button[aria-pressed="true"] { background: light-dark(#fff, rgb(255 255 255 / .14)); color: var(--ink); box-shadow: 0 1px 2px rgb(0 0 0 / .12); }
+.seg .n { font: 10.5px var(--mono); color: var(--ink-3); }
+.hint { margin: 0; font-size: 11.5px; color: var(--ink-2); display: flex; gap: 6px; }
+.hint button { color: var(--unread); }
 
-/* ---------- tree ---------- */
-.tree { flex: 1; overflow-y: auto; padding: 2px 8px 10px; scrollbar-width: thin; }
-.zone {
-  --tint: color-mix(in oklab, var(--c) 11%, var(--bg));
-  background: var(--tint); border-radius: 12px; padding: 4px; margin-bottom: 6px;
-  border: 1.5px solid transparent; transition: border-color .15s, background-color .15s;
+/* ---------- list ---------- */
+.list { flex: 1; overflow-y: auto; padding: 6px 6px 14px; scroll-behavior: smooth; }
+@media (prefers-reduced-motion: reduce) { .list { scroll-behavior: auto; } }
+.grp { position: relative; padding: 4px 0 6px 10px; margin-bottom: 2px; border-radius: 10px; }
+.grp::before { content: ""; position: absolute; left: 2px; top: 10px; bottom: 8px; width: 2.5px; border-radius: 2px; background: var(--c); opacity: .85; }
+.grp.sub { padding-left: 10px; margin: 2px 0 2px 2px; }
+.grp.sub::before { width: 2px; opacity: .55; }
+.grp.drop { background: color-mix(in oklab, var(--c) 14%, transparent); }
+.ghead { display: flex; align-items: center; gap: 6px; width: 100%; height: 30px; padding: 0 6px; border-radius: 7px; }
+.ghead:hover { background: var(--fill); }
+.gname { font-weight: 650; font-size: 13.5px; letter-spacing: -.005em; flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.grp.sub .gname { font-size: 12.5px; font-weight: 600; color: var(--ink); }
+.chev { width: 10px; height: 10px; color: var(--ink-3); flex: none; transition: rotate .18s var(--ease); }
+.closed > .ghead .chev, .closed > .phead .chev { rotate: -90deg; }
+.closed > .body { display: none; }
+.meta { display: inline-flex; align-items: center; gap: 6px; font: 10.5px var(--mono); color: var(--ink-3); flex: none; }
+
+.proj.dragging { opacity: .4; }
+.phead { display: flex; align-items: center; gap: 8px; width: 100%; height: 28px; padding: 0 6px; border-radius: 7px; }
+.phead:hover { background: var(--fill); }
+.mono {
+  width: 18px; height: 18px; border-radius: 5px; flex: none; display: grid; place-items: center;
+  background: var(--pc); color: var(--pon); font: 700 10px/1 var(--f); text-transform: uppercase;
+  box-shadow: inset 0 0 0 .5px rgb(0 0 0 / .12);
 }
-.zone.sub { --tint: color-mix(in oklab, var(--c) 9%, transparent); margin: 2px 0 4px 6px; border-radius: 10px; }
-.zone.drop { border-color: var(--c); background: color-mix(in oklab, var(--c) 20%, var(--bg)); }
-.row {
-  display: flex; align-items: center; gap: 7px; width: 100%; min-height: 28px;
-  padding: 3px 6px; border-radius: 8px; text-align: left;
-}
-.row:hover { background: var(--hover); }
-.caret { width: 12px; height: 12px; flex: none; color: var(--c); transition: rotate .18s var(--ease); }
-.closed > .row .caret, .closed > .phead .caret { rotate: -90deg; }
-.sq { width: 9px; height: 9px; border-radius: 3px; background: var(--c); flex: none; }
-.fname { font-weight: 650; flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.zone.sub > .row .fname { font-weight: 600; }
-.count { font: 11px var(--mono); color: var(--faint); }
-.mini { font: 11px var(--mono); display: inline-flex; align-items: center; gap: 2px; }
-.mini.run { color: var(--run); } .mini.wait { color: var(--wait); }
-.kids { display: block; }
-.closed > .kids { display: none; }
+.pname { flex: 1; min-width: 0; font-weight: 550; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
-.proj { margin: 1px 0; }
-.proj .row.phead { padding-left: 12px; }
-.pbar { width: 3px; height: 14px; border-radius: 2px; background: var(--pc); flex: none; }
-.pname { font-weight: 550; flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.proj.dragging { opacity: .45; }
+.s { display: flex; align-items: center; gap: 8px; width: 100%; min-height: 26px; padding: 3px 6px 3px 32px; border-radius: 7px; }
+.s:hover { background: var(--fill); }
+.s .t { flex: 1; min-width: 0; font-size: 12.5px; color: var(--ink-2); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.s.running .t, .s.asking .t, .s.unread .t { color: var(--ink); }
+.s.asking .t, .s.unread .t { font-weight: 600; }
+.s time { font: 10.5px var(--mono); color: var(--ink-3); flex: none; font-variant-numeric: tabular-nums; }
+.st { width: 12px; height: 12px; flex: none; display: grid; place-items: center; margin-left: -20px; }
+.st i { display: block; width: 7px; height: 7px; border-radius: 50%; }
+.st.asking i { background: var(--ask); }
+.st.unread i { background: var(--unread); }
+.st.running i { width: 10px; height: 10px; border: 1.6px solid color-mix(in oklab, var(--run) 28%, transparent); border-top-color: var(--run); }
+@media (prefers-reduced-motion: no-preference) { .st.running i { animation: turn .9s linear infinite; } }
+@keyframes turn { to { rotate: 360deg; } }
+.pill { font: 600 10px/16px var(--f); padding: 0 6px; border-radius: 8px; flex: none; }
+.pill.ask { background: color-mix(in oklab, var(--ask) 18%, transparent); color: var(--ask); }
+.pill.unread { background: color-mix(in oklab, var(--unread) 16%, transparent); color: var(--unread); }
+.pill.run { background: color-mix(in oklab, var(--run) 18%, transparent); color: var(--run); }
+.more { padding-left: 32px; font-size: 11.5px; color: var(--ink-3); height: 22px; }
+.more:hover { color: var(--ink-2); }
 
-.s { padding-left: 30px; gap: 8px; cursor: default; }
-.s .t { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--ink); }
-.s.yours .t { font-weight: 600; }
-.s.idle .t { color: color-mix(in oklab, var(--ink) 78%, var(--bg)); }
-.s time { font: 11px var(--mono); color: var(--faint); flex: none; font-variant-numeric: tabular-nums; }
-.dot { width: 7px; height: 7px; border-radius: 50%; flex: none; }
-.dot.running { background: var(--run); box-shadow: 0 0 0 3px color-mix(in oklab, var(--run) 25%, transparent); }
-.dot.yours { background: var(--wait); }
-.dot.idle { border: 1.5px solid var(--faint); }
-@media (prefers-reduced-motion: no-preference) {
-  .dot.running { animation: breathe 1.8s ease-in-out infinite; }
-}
-@keyframes breathe { 50% { box-shadow: 0 0 0 5px color-mix(in oklab, var(--run) 0%, transparent); } }
-.more { padding-left: 30px; color: var(--sub); font-size: 12px; }
-
-.addtop { margin: 4px 2px 0; width: calc(100% - 4px); justify-content: center; color: var(--sub); border: 1.5px dashed var(--line); }
-.addtop:hover { color: var(--ink); border-color: var(--faint); }
-.empty { color: var(--sub); text-align: center; padding: 30px 16px; font-size: 12px; }
+.newgroup { margin: 8px 6px 0; height: 30px; border-radius: 8px; width: calc(100% - 12px); color: var(--ink-3); border: 1px dashed var(--ink-3); display: flex; align-items: center; justify-content: center; gap: 6px; }
+.newgroup:hover { color: var(--ink); border-color: var(--ink-2); }
+.empty { color: var(--ink-2); text-align: center; padding: 40px 18px; font-size: 12px; line-height: 1.6; }
 .rename {
-  flex: 1; min-width: 0; height: 22px; border-radius: 6px; border: 1px solid var(--faint); background: var(--bg);
-  color: var(--ink); font: inherit; font-weight: 600; padding: 0 6px; outline: none;
-  user-select: text; -webkit-user-select: text;
+  flex: 1; min-width: 0; height: 22px; border: 0; border-radius: 5px; outline: 2px solid -webkit-focus-ring-color;
+  background: light-dark(#fff, #1e1e1e); color: var(--ink); font: 650 13px var(--f); padding: 0 6px;
+  -webkit-user-select: text; user-select: text;
 }
-
-/* ---------- menus ---------- */
-.menu {
-  position: fixed; z-index: 10; min-width: 176px; padding: 5px; border-radius: 11px;
-  background: var(--menu); border: 1px solid var(--line);
-  box-shadow: 0 14px 34px -12px rgb(0 0 0 / .4);
+.toast {
+  position: fixed; left: 50%; bottom: 14px; translate: -50% 8px; opacity: 0; pointer-events: none;
+  background: light-dark(rgb(0 0 0 / .82), rgb(255 255 255 / .9)); color: light-dark(#fff, #111);
+  font-size: 12px; padding: 6px 12px; border-radius: 14px; transition: opacity .2s, translate .2s var(--ease);
 }
-@media (prefers-reduced-motion: no-preference) {
-  .menu { animation: pop .14s var(--ease); transform-origin: top left; }
-}
-@keyframes pop { from { opacity: 0; scale: .96; } }
-.mi { display: flex; align-items: center; gap: 8px; width: 100%; padding: 6px 9px; border-radius: 7px; text-align: left; }
-.mi:hover, .mi:focus-visible { background: var(--hover); outline: none; }
-.mi.danger { color: #e5484d; }
-.mi .k { margin-left: auto; color: var(--faint); font-size: 11px; }
-.msep { height: 1px; background: var(--line); margin: 4px 6px; }
-.mlabel { padding: 5px 9px 3px; font-size: 11px; color: var(--faint); }
-.swatches { display: grid; grid-template-columns: repeat(5, 1fr); gap: 6px; padding: 6px 8px 8px; }
-.sw { width: 24px; height: 24px; border-radius: 50%; background: var(--c); justify-self: center; border: 2px solid transparent; }
-.sw[aria-pressed="true"] { border-color: var(--ink); box-shadow: inset 0 0 0 2px var(--menu); }
-.custom { display: flex; gap: 6px; align-items: center; padding: 0 8px 6px; }
-.custom input[type=color] { width: 28px; height: 24px; border: 0; padding: 0; background: none; }
-.custom input[type=text] {
-  flex: 1; height: 24px; border: 1px solid var(--line); border-radius: 6px; background: var(--bg); color: var(--ink);
-  font: 12px var(--mono); padding: 0 6px; user-select: text; -webkit-user-select: text;
-}
-
-/* ---------- folded strip ---------- */
-.strip { position: absolute; inset: 0; display: none; flex-direction: column; align-items: center; gap: 8px; padding: 10px 0;
-  background: var(--bg); border: 1px solid var(--line); border-radius: 12px; }
-body.folded .shell { display: none; }
-body.folded .strip { display: flex; }
-.strip .lamp { width: 10px; height: 10px; border-radius: 50%; background: var(--c); }
-.strip .w { font: 10px var(--mono); color: var(--wait); }
-.grip { position: absolute; top: 0; bottom: 0; width: 6px; cursor: ew-resize; z-index: 5; }
-.grip.left { left: 0; } .grip.right { right: 0; }
+.toast.on { opacity: 1; translate: -50% 0; }
+.grip { position: absolute; top: 0; bottom: 0; width: 5px; cursor: ew-resize; z-index: 3; }
+body.right .grip { left: 0; } body.left .grip { right: 0; }
+body.folded .grip { display: none; }
 </style>
 </head>
-<body>
-<div class="shell">
-  <div class="grip" id="grip"></div>
-  <div class="head">
-    <h1>
-      <svg class="logo" viewBox="0 0 64 64" aria-hidden="true"><rect width="64" height="64" rx="14" fill="currentColor" opacity=".12"/><rect x="12" y="12" width="6" height="40" rx="3" fill="#3b82f6"/><rect x="24" y="16" width="28" height="7" rx="3.5" fill="currentColor"/><rect x="24" y="29" width="22" height="7" rx="3.5" fill="#a855f7"/><rect x="24" y="42" width="18" height="7" rx="3.5" fill="#22c55e"/><circle cx="50" cy="45" r="5" fill="#f97316"/></svg>
-      <span id="title"></span>
-    </h1>
-    <button class="ib" id="refresh" type="button"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><path d="M13.5 8a5.5 5.5 0 1 1-1.6-3.9M13.5 2.5v3h-3"/></svg></button>
-    <button class="ib" id="side" type="button"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M5 4L2 8l3 4M11 4l3 4-3 4M2 8h12"/></svg></button>
-    <button class="ib" id="more" type="button"><svg viewBox="0 0 16 16" fill="currentColor"><circle cx="3.5" cy="8" r="1.3"/><circle cx="8" cy="8" r="1.3"/><circle cx="12.5" cy="8" r="1.3"/></svg></button>
-    <button class="ib" id="fold" type="button"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path id="foldpath" d="M6 3l5 5-5 5"/></svg></button>
-  </div>
-  <div class="bar">
-    <div class="chips" id="chips"></div>
-    <input class="search" id="search" type="search" autocomplete="off" spellcheck="false">
-  </div>
-  <div id="notes"></div>
-  <div class="tree" id="tree"></div>
+<body class="right">
+<div class="binder">
+  <main class="pages" id="pages">
+    <div class="top">
+      <label class="searchbox"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"><circle cx="7" cy="7" r="4.6"/><path d="M10.4 10.4L14 14"/></svg><input id="search" type="search" autocomplete="off" spellcheck="false"></label>
+      <div class="seg" id="seg" role="group"></div>
+      <p class="hint" id="hint" hidden></p>
+    </div>
+    <div class="list" id="list"></div>
+  </main>
+  <nav class="tabs" id="tabs"></nav>
 </div>
-<button class="strip" id="strip" type="button"></button>
-<div id="menus"></div>
+<div class="grip" id="grip"></div>
+<div class="toast" id="toast" role="status"></div>
 
 <script>
 "use strict";
-/* ---------------- strings ---------------- */
 const STR = {
   zh: {
-    title: "会话树", all: "全部", running: "运行中", yours: "等你回复", search: "搜索会话或项目",
-    refresh: "刷新", side: "换到另一侧", more: "更多", fold: "收起", unfold: "展开会话树",
-    unfiled: "未分组", scratch: "临时对话", yesterday: "昨天", untitled: "(未命名)",
-    projects: n => `${n} 个项目`, showMore: n => `展开其余 ${n} 个`, showLess: "收起",
-    addTop: "新建父组", addChild: "新建子组", rename: "重命名", color: "颜色", up: "上移", down: "下移",
-    remove: "删除", removeHint: "删除后，组里的项目回到未分组", moveTo: "移动到", followFolder: "跟随文件夹颜色",
-    open: "打开会话", custom: "自定义", newGroup: "新父组", newSub: "新子组",
-    noIndex: "找不到 Claude 的本地会话记录。装好并打开过 Claude 桌面端后再试。",
-    noMatch: "没有符合条件的会话", follow: "允许辅助功能后，面板会跟着 Claude 窗口一起移动。", allow: "去允许",
-    lang: "English", dropHere: "拖到这里", sideLeft: "贴在左侧", sideRight: "贴在右侧",
+    search: "搜索会话或项目", all: "全部", running: "运行中", todo: "等你",
+    asking: "在问你", unread: "未读", unfiled: "未分组", scratch: "临时对话", yesterday: "昨天", untitled: "(未命名)",
+    showMore: n => `还有 ${n} 个`, showLess: "收起", newGroup: "新建父组", newSub: "新子组", newTop: "新父组",
+    rename: "重命名", addChild: "新建子组", color: "颜色", custom: "自定义…", follow: "跟随文件夹",
+    up: "上移", down: "下移", remove: "删除组", moveTo: "移动到", open: "打开会话",
+    copyLink: "复制链接", copyId: "复制会话 ID", copyPath: "复制项目路径", reveal: "在访达中显示", copied: "已复制",
+    refresh: "刷新", side: "换到另一侧", fold: "收起面板", unfold: "展开面板", more: "更多",
+    dockLeft: "贴在左侧", dockRight: "贴在右侧", lang: "English",
+    noIndex: "没有找到 Claude 的本地会话记录。打开过一次 Claude 桌面端后再来。", noMatch: "没有符合条件的会话",
+    axHint: "允许辅助功能后，面板会跟着 Claude 窗口移动。", axAllow: "去允许",
   },
   en: {
-    title: "Session tree", all: "All", running: "Running", yours: "Waiting", search: "Search sessions or projects",
-    refresh: "Refresh", side: "Move to the other side", more: "More", fold: "Fold", unfold: "Open the session tree",
-    unfiled: "Unfiled", scratch: "Scratch chats", yesterday: "Yesterday", untitled: "(untitled)",
-    projects: n => `${n} ${n === 1 ? "project" : "projects"}`, showMore: n => `Show ${n} more`, showLess: "Show fewer",
-    addTop: "New group", addChild: "New subgroup", rename: "Rename", color: "Colour", up: "Move up", down: "Move down",
-    remove: "Delete", removeHint: "Its projects go back to Unfiled", moveTo: "Move to", followFolder: "Same as folder",
-    open: "Open session", custom: "Custom", newGroup: "New group", newSub: "New subgroup",
-    noIndex: "Can't find Claude's local sessions. Open Claude's desktop app once, then try again.",
-    noMatch: "No sessions match", follow: "Allow Accessibility and the panel follows Claude's window as it moves.", allow: "Allow",
-    lang: "中文", dropHere: "Drop here", sideLeft: "Dock left", sideRight: "Dock right",
+    search: "Search sessions or projects", all: "All", running: "Running", todo: "For you",
+    asking: "Asking", unread: "Unread", unfiled: "Unfiled", scratch: "Scratch chats", yesterday: "Yesterday", untitled: "(untitled)",
+    showMore: n => `${n} more`, showLess: "Show fewer", newGroup: "New group", newSub: "New subgroup", newTop: "New group",
+    rename: "Rename", addChild: "New subgroup", color: "Colour", custom: "Custom…", follow: "Same as folder",
+    up: "Move up", down: "Move down", remove: "Delete group", moveTo: "Move to", open: "Open session",
+    copyLink: "Copy link", copyId: "Copy session ID", copyPath: "Copy project path", reveal: "Show in Finder", copied: "Copied",
+    refresh: "Refresh", side: "Move to the other side", fold: "Fold panel", unfold: "Open panel", more: "More",
+    dockLeft: "Dock left", dockRight: "Dock right", lang: "中文",
+    noIndex: "Can't find Claude's local sessions. Open Claude's desktop app once, then come back.", noMatch: "No sessions match",
+    axHint: "Allow Accessibility and the panel moves with Claude's window.", axAllow: "Allow",
   },
 };
-const SWATCHES = ["#ef4444","#f97316","#f59e0b","#eab308","#84cc16","#22c55e","#14b8a6","#0ea5e9","#3b82f6","#6366f1","#a855f7","#ec4899","#f43f5e","#a16207","#9ca3af"];
-const LAYOUT = [["Work","#3b82f6"],["Research","#a855f7"],["Dev","#22c55e"],["Other","#9ca3af"]];
+const SWATCHES = [["红","Red","#ef4444"],["橙","Orange","#f97316"],["琥珀","Amber","#f59e0b"],["黄","Yellow","#eab308"],["青柠","Lime","#84cc16"],["绿","Green","#22c55e"],["青","Teal","#14b8a6"],["天蓝","Sky","#0ea5e9"],["蓝","Blue","#3b82f6"],["靛","Indigo","#6366f1"],["紫","Purple","#a855f7"],["粉","Pink","#ec4899"],["玫红","Rose","#f43f5e"],["棕","Brown","#a16207"],["灰","Grey","#8e8e93"]];
+const LAYOUT = [["Work","#3b82f6"],["Research","#a855f7"],["Dev","#22c55e"],["Other","#8e8e93"]];
 const NONE = "_none", SCRATCH = "~scratch", SHOWN = 5;
 
-/* ---------------- state ---------------- */
 let data = { rows: [], config: null, settings: { side: "right", collapsed: false }, systemLang: "zh", canFollow: true, now: Date.now() };
-let ui = { filter: "all", query: "", expanded: new Set(), renaming: null };
+const ui = { filter: "all", query: "", expanded: new Set(), renaming: null, inView: null };
 const post = m => window.webkit?.messageHandlers?.st?.postMessage(m);
 const lang = () => (data.config && data.config.lang) || data.systemLang || "zh";
 const L = () => STR[lang()];
-const esc = s => String(s).replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
+const esc = s => String(s ?? "").replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
 const projectKey = cwd => cwd.includes("/scratch-workspaces/") ? SCRATCH : cwd.replace(/\/\.claude\/worktrees\/[^/]+.*$/, "").replace(/\/+$/, "");
 const baseName = k => k === SCRATCH ? L().scratch : (k.split("/").filter(Boolean).pop() || k);
-
-function config() {
-  const c = data.config || {};
-  return { folders: [], projectFolder: {}, projectColor: {}, sessionFolder: {}, collapsedProjects: [], ...c };
+/** White or near-black text, whichever reads better on the colour. */
+function onColor(hex) {
+  const v = parseInt(hex.replace("#", "").padEnd(6, "0").slice(0, 6), 16);
+  const lum = c => { c /= 255; return c <= .03928 ? c / 12.92 : ((c + .055) / 1.055) ** 2.4; };
+  const l = .2126 * lum(v >> 16 & 255) + .7152 * lum(v >> 8 & 255) + .0722 * lum(v & 255);
+  return l > .45 ? "rgb(0 0 0 / .78)" : "#fff";
 }
-/** Saves through the app; the page shows the change at once. */
+
+/* ---------- config (the same file the Mod used) ---------- */
+function config() {
+  return { folders: [], projectFolder: {}, projectColor: {}, sessionFolder: {}, collapsedProjects: [], ...(data.config || {}) };
+}
 function save(change) {
   const next = change(structuredClone(config()));
   data.config = next;
   post({ type: "saveConfig", config: next });
   render();
 }
-/** First run with no layout at all: the four top-level groups. */
 function ensureLayout() {
   if (data.config && data.config.layout === 2) return;
   save(c => {
     const t = Date.now();
-    LAYOUT.forEach(([name, color], i) => {
-      if (!c.folders.some(f => f.name.toLowerCase() === name.toLowerCase())) c.folders.push({ id: `f-${t}-${i}`, name, color, collapsed: false });
-    });
-    c.layout = 2;
-    return c;
+    LAYOUT.forEach(([name, color], i) => { if (!c.folders.some(f => f.name.toLowerCase() === name.toLowerCase())) c.folders.push({ id: `f-${t}-${i}`, name, color, collapsed: false }); });
+    c.layout = 2; return c;
   });
 }
 
-/* ---------------- dates ---------------- */
+/* ---------- dates ---------- */
 const pad = n => String(n).padStart(2, "0");
 function when(ms) {
   if (!ms) return "";
-  const d = new Date(ms), today = new Date(data.now);
-  const start = new Date(today.getFullYear(), today.getMonth(), today.getDate()).getTime();
+  const d = new Date(ms), now = new Date(data.now);
+  const start = new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime();
   const hm = `${pad(d.getHours())}:${pad(d.getMinutes())}`;
   if (ms >= start) return hm;
   if (ms >= start - 864e5) return `${L().yesterday} ${hm}`;
   const md = `${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
-  return d.getFullYear() === today.getFullYear() ? md : `${d.getFullYear()}-${md}`;
+  return d.getFullYear() === now.getFullYear() ? md : `${d.getFullYear()}-${md}`;
 }
 
-/* ---------------- model ---------------- */
+/* ---------- model ---------- */
+const isTodo = s => s === "asking" || s === "unread";
 function model() {
   const c = config();
   const known = id => id && c.folders.some(f => f.id === id) ? id : undefined;
@@ -273,8 +259,9 @@ function model() {
   const folderOf = r => known(c.sessionFolder[r.id]) || projectFolderOf(r.project);
   const q = ui.query.trim().toLowerCase();
   const filtering = ui.filter !== "all" || q !== "";
-  const visible = rows.filter(r => (ui.filter === "all" || r.status === ui.filter) &&
-    (!q || (r.title || "").toLowerCase().includes(q) || baseName(r.project).toLowerCase().includes(q)));
+  const pass = r => (ui.filter === "all" || (ui.filter === "running" ? r.status === "running" : isTodo(r.status))) &&
+    (!q || (r.title || "").toLowerCase().includes(q) || baseName(r.project).toLowerCase().includes(q));
+  const visible = rows.filter(pass);
   const projectsIn = fid => {
     const m = new Map();
     for (const r of visible) if (folderOf(r) === fid) m.set(r.project, [...(m.get(r.project) || []), r]);
@@ -282,204 +269,233 @@ function model() {
     return [...m.entries()].sort((a, b) => b[1][0].lastActivityAt - a[1][0].lastActivityAt);
   };
   const children = pid => c.folders.filter(f => (f.parentId || undefined) === pid);
+  const allRowsIn = fid => rows.filter(r => folderOf(r) === fid).concat(...children(fid).map(k => allRowsIn(k.id)));
   const tally = fid => {
-    const own = projectsIn(fid).flatMap(([, r]) => r);
-    const kids = children(fid).map(f => tally(f.id));
-    const sum = k => kids.reduce((n, x) => n + x[k], 0);
+    const own = projectsIn(fid), kids = children(fid).map(f => tally(f.id));
+    const rs = own.flatMap(([, r]) => r);
     return {
-      projects: projectsIn(fid).length + sum("projects"),
-      running: own.filter(r => r.status === "running").length + sum("running"),
-      yours: own.filter(r => r.status === "yours").length + sum("yours"),
+      projects: own.length + kids.reduce((n, k) => n + k.projects, 0),
+      running: rs.filter(r => r.status === "running").length + kids.reduce((n, k) => n + k.running, 0),
+      todo: rs.filter(r => isTodo(r.status)).length + kids.reduce((n, k) => n + k.todo, 0),
     };
   };
-  return { c, rows, projectFolderOf, projectsIn, children, tally, filtering };
+  return { c, rows, projectFolderOf, folderOf, projectsIn, children, tally, allRowsIn, filtering };
 }
 
-/* ---------------- render ---------------- */
-const icon = {
-  caret: '<svg class="caret" viewBox="0 0 12 12" aria-hidden="true"><path d="M3 4.5l3 3 3-3" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>',
-};
-function minis(n) {
-  return (n.running ? `<span class="mini run">●${n.running}</span>` : "") + (n.yours ? `<span class="mini wait">●${n.yours}</span>` : "");
+/* ---------- render ---------- */
+const CHEV = '<svg class="chev" viewBox="0 0 10 10" aria-hidden="true"><path d="M2.5 3.8L5 6.3l2.5-2.5" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg>';
+function metaHTML(n) {
+  return `<span class="meta">${n.running ? `<span class="pill run">${n.running}</span>` : ""}${n.todo ? `<span class="pill ask">${n.todo}</span>` : ""}</span>`;
 }
 function sessionHTML(r) {
-  return `<button type="button" class="row s ${r.status}" data-open="${esc(r.id)}" data-session="${esc(r.id)}" draggable="true" title="${esc(r.title || L().untitled)}">
-    <span class="dot ${r.status}" aria-hidden="true"></span>
-    <span class="t">${esc(r.title || L().untitled)}</span>
-    <time>${r.status === "running" ? L().running : when(r.lastActivityAt)}</time></button>`;
+  const label = r.status === "asking" ? L().asking : r.status === "unread" ? L().unread : r.status === "running" ? L().running : "";
+  return `<button type="button" class="s ${r.status}" data-open="${esc(r.id)}" data-session="${esc(r.id)}" draggable="true" title="${esc((r.title || L().untitled) + (label ? " · " + label : ""))}">
+    <span class="st ${r.status}" aria-hidden="true"><i></i></span><span class="t">${esc(r.title || L().untitled)}</span>
+    <time>${r.status === "running" ? "" : when(r.lastActivityAt)}</time></button>`;
 }
 function projectHTML(M, folder, key, rows) {
   const color = M.c.projectColor[key] || folder.color;
   const closed = !M.filtering && M.c.collapsedProjects.includes(key);
   const all = M.filtering || ui.expanded.has(key);
   const shown = all ? rows : rows.slice(0, SHOWN);
-  const n = { running: rows.filter(r => r.status === "running").length, yours: rows.filter(r => r.status === "yours").length };
-  return `<div class="proj ${closed ? "closed" : ""}" style="--c:${color};--pc:${color}" data-project="${esc(key)}" draggable="true">
-    <button type="button" class="row phead" data-toggle-project="${esc(key)}" aria-expanded="${!closed}" title="${esc(key)}">
-      ${icon.caret}<span class="pbar" aria-hidden="true"></span><span class="pname">${esc(baseName(key))}</span>
-      <span class="count">${rows.length}</span>${minis(n)}</button>
-    <div class="kids">${shown.map(sessionHTML).join("")}
-      ${rows.length > SHOWN && !M.filtering ? `<button type="button" class="row more" data-more="${esc(key)}">${all ? L().showLess : L().showMore(rows.length - SHOWN)}</button>` : ""}
-    </div></div>`;
+  const n = { running: rows.filter(r => r.status === "running").length, todo: rows.filter(r => isTodo(r.status)).length };
+  const name = baseName(key);
+  const letter = [...name.replace(/^[^\p{L}\p{N}]+/u, "")][0] || "•";
+  return `<div class="proj ${closed ? "closed" : ""}" style="--pc:${color};--pon:${onColor(color)}" data-project="${esc(key)}" draggable="true">
+    <button type="button" class="phead" data-toggle-project="${esc(key)}" aria-expanded="${!closed}" title="${esc(key)}">
+      <span class="mono" aria-hidden="true">${esc(letter)}</span><span class="pname">${esc(name)}</span>${metaHTML(n)}${CHEV}</button>
+    <div class="body">${shown.map(sessionHTML).join("")}
+      ${rows.length > SHOWN && !M.filtering ? `<button type="button" class="more" data-more="${esc(key)}">${all ? L().showLess : L().showMore(rows.length - SHOWN)}</button>` : ""}</div></div>`;
 }
-function folderHTML(M, f, isChild) {
+function groupHTML(M, f, isSub) {
   const n = M.tally(f.id);
   if (M.filtering && !n.projects) return "";
   const closed = !M.filtering && f.collapsed;
-  const kids = M.children(f.id).map(k => folderHTML(M, k, true)).join("");
-  const projects = M.projectsIn(f.id).map(([k, rows]) => projectHTML(M, f, k, rows)).join("");
-  const name = ui.renaming === f.id
-    ? `<input class="rename" data-rename="${f.id}" value="${esc(f.name)}" maxlength="80">`
-    : `<span class="fname">${esc(f.name)}</span>`;
-  return `<section class="zone ${isChild ? "sub" : ""} ${closed ? "closed" : ""}" style="--c:${f.color}" data-zone="${f.id}">
-    <button type="button" class="row" data-toggle-folder="${f.id}" data-folder="${f.id}" aria-expanded="${!closed}">
-      ${icon.caret}<span class="sq" aria-hidden="true"></span>${name}
-      <span class="count">${L().projects(n.projects)}</span>${minis(n)}</button>
-    <div class="kids">${kids}${projects}</div></section>`;
+  const name = ui.renaming === f.id ? `<input class="rename" data-rename="${f.id}" value="${esc(f.name)}" maxlength="80">` : `<span class="gname">${esc(f.name)}</span>`;
+  return `<section class="grp ${isSub ? "sub" : ""} ${closed ? "closed" : ""}" style="--c:${f.color}" data-zone="${f.id}" id="g-${f.id}">
+    <button type="button" class="ghead" data-group="${f.id}" data-toggle-group="${f.id}" aria-expanded="${!closed}">${name}${metaHTML(n)}${CHEV}</button>
+    <div class="body">${M.children(f.id).map(k => groupHTML(M, k, true)).join("")}${M.projectsIn(f.id).map(([k, rows]) => projectHTML(M, f, k, rows)).join("")}</div></section>`;
+}
+function tabsHTML(M) {
+  const S = L(), side = data.settings.side;
+  const tool = (id, title, path) => `<button type="button" class="tabtool" id="${id}" title="${title}" aria-label="${title}"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">${path}</svg></button>`;
+  const foldPath = (side === "right") === !data.settings.collapsed ? '<path d="M6 3.5L10.5 8 6 12.5"/>' : '<path d="M10 3.5L5.5 8l4.5 4.5"/>';
+  const tops = M.children(undefined);
+  const unfiled = M.projectsIn(NONE).length || M.rows.some(r => M.folderOf(r) === NONE);
+  return tool("fold", data.settings.collapsed ? S.unfold : S.fold, foldPath)
+    + tops.map(f => {
+      const n = M.tally(f.id);
+      return `<button type="button" class="tab ${ui.inView === f.id ? "on" : ""}" style="--c:${f.color};--on:${onColor(f.color)}" data-tab="${f.id}" data-zone="${f.id}" title="${esc(f.name)}">${esc(f.name)}${n.todo ? `<span class="badge">${n.todo}</span>` : ""}</button>`;
+    }).join("")
+    + (unfiled ? `<button type="button" class="tab unfiled ${ui.inView === NONE ? "on" : ""}" style="--c:#8e8e93" data-tab="${NONE}" data-zone="${NONE}" title="${S.unfiled}">${S.unfiled}</button>` : "")
+    + `<span class="spacer"></span>`
+    + tool("refresh", S.refresh, '<path d="M13.2 8a5.2 5.2 0 1 1-1.5-3.7M13.2 2.6v2.8h-2.8"/>')
+    + tool("more", S.more, '<circle cx="3.5" cy="8" r=".6"/><circle cx="8" cy="8" r=".6"/><circle cx="12.5" cy="8" r=".6"/>');
 }
 function render() {
-  const M = model();
+  const M = model(), S = L();
   document.documentElement.lang = lang() === "zh" ? "zh-Hans" : "en";
-  const S = L();
-  document.getElementById("title").textContent = S.title;
-  for (const [id, key] of [["refresh", "refresh"], ["side", "side"], ["more", "more"], ["fold", "fold"]]) {
-    const b = document.getElementById(id); b.title = S[key]; b.setAttribute("aria-label", S[key]);
-  }
-  document.getElementById("foldpath").setAttribute("d", data.settings.side === "left" ? "M10 3L5 8l5 5" : "M6 3l5 5-5 5");
+  document.body.className = `${data.settings.side === "left" ? "left" : "right"} ${data.settings.collapsed ? "folded" : ""}`;
+  document.getElementById("tabs").innerHTML = tabsHTML(M);
+  if (data.settings.collapsed) return;
+
   const search = document.getElementById("search");
   search.placeholder = S.search; search.setAttribute("aria-label", S.search);
+  const count = k => M.rows.filter(r => k === "all" || (k === "running" ? r.status === "running" : isTodo(r.status))).length;
+  const segBtn = (k, label) => `<button type="button" data-filter="${k}" aria-pressed="${ui.filter === k}">${label}<span class="n">${count(k)}</span></button>`;
+  document.getElementById("seg").innerHTML = segBtn("all", S.all) + segBtn("running", S.running) + segBtn("todo", S.todo);
+  const hint = document.getElementById("hint");
+  hint.hidden = data.canFollow;
+  hint.innerHTML = data.canFollow ? "" : `<span>${S.axHint}</span><button type="button" data-ax>${S.axAllow}</button>`;
 
-  const count = st => M.rows.filter(r => st === "all" || r.status === st).length;
-  const chip = (k, label, dot) => `<button type="button" class="chip" data-filter="${k}" aria-pressed="${ui.filter === k}">${dot ? `<span class="dot ${dot}"></span>` : ""}${label}<span class="n">${count(k)}</span></button>`;
-  document.getElementById("chips").innerHTML = chip("all", S.all) + chip("running", S.running, "running") + chip("yours", S.yours, "yours");
-
-  document.getElementById("notes").innerHTML = data.canFollow ? "" :
-    `<p class="note"><span>${S.follow}</span><button type="button" data-ax>${S.allow}</button></p>`;
-
-  const tree = document.getElementById("tree");
-  const scroll = tree.scrollTop;
-  if (data.error === "NO_INDEX") { tree.innerHTML = `<p class="empty">${S.noIndex}</p>`; return renderStrip(M); }
-  const unfiled = { id: NONE, name: S.unfiled, color: "#9ca3af", collapsed: false };
-  tree.innerHTML = M.children(undefined).map(f => folderHTML(M, f, false)).join("")
-    + (M.projectsIn(NONE).length ? folderHTML(M, unfiled, false) : "")
-    + (M.filtering && !tree.innerHTML.includes("data-open") && !M.rows.some(() => false) ? "" : "")
-    + (!M.filtering ? `<button type="button" class="row addtop" data-addtop>＋ ${S.addTop}</button>` : "");
-  if (M.filtering && !tree.querySelector("[data-open]")) tree.innerHTML = `<p class="empty">${S.noMatch}</p>`;
-  tree.scrollTop = scroll;
-  const field = tree.querySelector(".rename");
+  const list = document.getElementById("list");
+  const keep = list.scrollTop;
+  if (data.error === "NO_INDEX") { list.innerHTML = `<p class="empty">${S.noIndex}</p>`; return; }
+  const unfiled = { id: NONE, name: S.unfiled, color: "#8e8e93", collapsed: false };
+  let html = M.children(undefined).map(f => groupHTML(M, f, false)).join("") + (M.projectsIn(NONE).length ? groupHTML(M, unfiled, false) : "");
+  if (M.filtering && !html.includes("data-open")) html = `<p class="empty">${S.noMatch}</p>`;
+  if (!M.filtering) html += `<button type="button" class="newgroup" data-newgroup>＋ ${S.newGroup}</button>`;
+  list.innerHTML = html;
+  list.scrollTop = keep;
+  const field = list.querySelector(".rename");
   if (field) { field.focus(); field.select(); }
-  renderStrip(M);
-}
-function renderStrip(M) {
-  const strip = document.getElementById("strip");
-  strip.title = L().unfold; strip.setAttribute("aria-label", L().unfold);
-  const tops = M.children(undefined);
-  strip.innerHTML = tops.map(f => {
-    const n = M.tally(f.id);
-    return `<span class="lamp" style="--c:${f.color}" title="${esc(f.name)}"></span>${n.yours ? `<span class="w">${n.yours}</span>` : ""}`;
-  }).join("");
-  document.body.classList.toggle("folded", !!data.settings.collapsed);
-  const grip = document.getElementById("grip");
-  grip.className = "grip " + (data.settings.side === "left" ? "right" : "left");
+  watchInView();
 }
 
-/* ---------------- menus ---------------- */
-function closeMenu() { document.getElementById("menus").innerHTML = ""; }
-function openMenu(x, y, html, onClick) {
-  const host = document.getElementById("menus");
-  host.innerHTML = `<div class="menu" role="menu">${html}</div>`;
-  const menu = host.firstElementChild;
-  const r = menu.getBoundingClientRect();
-  menu.style.left = Math.max(6, Math.min(x, innerWidth - r.width - 6)) + "px";
-  menu.style.top = Math.max(6, Math.min(y, innerHeight - r.height - 6)) + "px";
-  menu.addEventListener("click", e => { const b = e.target.closest("[data-act]"); if (b) { onClick(b.dataset.act, b); } });
-  menu.querySelector("button, input")?.focus();
+/* the tab of the group at the top of the list stands out */
+let io;
+function watchInView() {
+  io?.disconnect();
+  const list = document.getElementById("list");
+  io = new IntersectionObserver(entries => {
+    const top = [...list.querySelectorAll(":scope > .grp")].find(g => g.getBoundingClientRect().bottom > list.getBoundingClientRect().top + 40);
+    const id = top?.dataset.zone ?? null;
+    if (id !== ui.inView) { ui.inView = id; document.querySelectorAll(".tab").forEach(t => t.classList.toggle("on", t.dataset.tab === id)); }
+  }, { root: list, threshold: [0, .5, 1] });
+  list.querySelectorAll(":scope > .grp").forEach(g => io.observe(g));
 }
-function colorBlock(current, act) {
-  return `<div class="mlabel">${L().color}</div><div class="swatches">${SWATCHES.map(c =>
-    `<button type="button" class="sw" style="--c:${c}" data-act="${act}" data-color="${c}" aria-pressed="${c === current}" aria-label="${c}"></button>`).join("")}</div>
-    <div class="custom"><input type="color" value="${current}" data-colorpick="${act}" aria-label="${L().custom}"><input type="text" value="${current}" data-hex="${act}" spellcheck="false" aria-label="#RRGGBB"></div>`;
-}
-function folderMenu(f, x, y) {
-  const M = model(), S = L();
-  const isTop = !f.parentId;
-  openMenu(x, y, `
-    <button class="mi" type="button" data-act="rename">${S.rename}</button>
-    ${isTop ? `<button class="mi" type="button" data-act="child">${S.addChild}</button>` : ""}
-    <button class="mi" type="button" data-act="up">${S.up}</button>
-    <button class="mi" type="button" data-act="down">${S.down}</button>
-    <div class="msep"></div>${colorBlock(f.color, "fcolor")}<div class="msep"></div>
-    <button class="mi danger" type="button" data-act="delete" title="${S.removeHint}">${S.remove}</button>`, (act, b) => {
-    if (act === "rename") { ui.renaming = f.id; closeMenu(); render(); }
-    else if (act === "child") { closeMenu(); addFolder(f.id); }
-    else if (act === "up" || act === "down") { closeMenu(); save(c => moveFolder(c, f.id, act === "up" ? -1 : 1)); }
-    else if (act === "fcolor") { closeMenu(); save(c => { c.folders.find(x => x.id === f.id).color = b.dataset.color; return c; }); }
-    else if (act === "delete") { closeMenu(); save(c => deleteFolder(c, f.id)); }
+
+/* ---------- native menus ---------- */
+let menuSeq = 0;
+const menuWaits = new Map();
+function nativeMenu(items, x, y) {
+  const request = `m${++menuSeq}`;
+  return new Promise(resolve => {
+    menuWaits.set(request, resolve);
+    post({ type: "menu", request, items, x, y });
+    if (!window.webkit) resolve(null);
   });
-  wireCustom(hex => save(c => { c.folders.find(x => x.id === f.id).color = hex; return c; }));
 }
-function targetsHTML(current, act) {
+const colorWaits = new Map();
+function pickColor(hex) {
+  const request = `c${++menuSeq}`;
+  return new Promise(resolve => { colorWaits.set(request, resolve); post({ type: "pickColor", request, hex }); });
+}
+function colorItems(current, withFollow) {
+  return [
+    ...SWATCHES.map(([zh, en, hex]) => ({ id: "color:" + hex, title: lang() === "zh" ? zh : en, color: hex, checked: hex === current })),
+    { separator: true },
+    ...(withFollow ? [{ id: "follow", title: L().follow }] : []),
+    { id: "custom", title: L().custom },
+  ];
+}
+function moveItems(current) {
   const M = model();
-  const list = [...M.children(undefined).flatMap(t => [t, ...M.children(t.id)]), { id: NONE, name: L().unfiled, color: "#9ca3af" }];
-  return `<div class="mlabel">${L().moveTo}</div>` + list.map(f => `<button class="mi" type="button" data-act="${act}" data-to="${f.id}">
-    <span class="sq" style="--c:${f.color}"></span>${f.parentId ? "　" : ""}${esc(f.name)}${f.id === current ? '<span class="k">✓</span>' : ""}</button>`).join("");
+  const list = [...M.children(undefined).flatMap(t => [t, ...M.children(t.id)]), { id: NONE, name: L().unfiled, color: "#8e8e93" }];
+  return list.map(f => ({ id: "move:" + f.id, title: (f.parentId ? "    " : "") + f.name, color: f.color, checked: f.id === current }));
 }
-function projectMenu(key, x, y) {
-  const M = model(), c = M.c;
-  const folder = c.folders.find(f => f.id === M.projectFolderOf(key));
-  const color = c.projectColor[key] || folder?.color || "#9ca3af";
-  openMenu(x, y, `${colorBlock(color, "pcolor")}
-    ${c.projectColor[key] ? `<button class="mi" type="button" data-act="pinherit">${L().followFolder}</button>` : ""}
-    <div class="msep"></div>${targetsHTML(M.projectFolderOf(key), "pmove")}`, (act, b) => {
-    closeMenu();
-    if (act === "pcolor") save(c => { c.projectColor[key] = b.dataset.color; return c; });
-    else if (act === "pinherit") save(c => { delete c.projectColor[key]; return c; });
-    else if (act === "pmove") fileProject(key, b.dataset.to);
-  });
-  wireCustom(hex => save(c => { c.projectColor[key] = hex; return c; }));
-}
-function sessionMenu(id, x, y) {
-  const M = model(), c = M.c;
-  const row = M.rows.find(r => r.id === id);
-  const current = (c.sessionFolder[id] && c.folders.some(f => f.id === c.sessionFolder[id])) ? c.sessionFolder[id] : M.projectFolderOf(row?.project || "");
-  openMenu(x, y, `<button class="mi" type="button" data-act="open">${L().open}</button><div class="msep"></div>${targetsHTML(current, "smove")}`, (act, b) => {
-    closeMenu();
-    if (act === "open") post({ type: "open", id });
-    else if (act === "smove") save(c => { if (b.dataset.to === NONE) delete c.sessionFolder[id]; else c.sessionFolder[id] = b.dataset.to; return c; });
-  });
-}
-function mainMenu(x, y) {
-  const S = L();
-  openMenu(x, y, `<button class="mi" type="button" data-act="add">＋ ${S.addTop}</button>
-    <div class="msep"></div>
-    <button class="mi" type="button" data-act="left">${S.sideLeft}${data.settings.side === "left" ? '<span class="k">✓</span>' : ""}</button>
-    <button class="mi" type="button" data-act="right">${S.sideRight}${data.settings.side !== "left" ? '<span class="k">✓</span>' : ""}</button>
-    <div class="msep"></div><button class="mi" type="button" data-act="lang">${S.lang}</button>`, act => {
-    closeMenu();
-    if (act === "add") addFolder(undefined);
-    else if (act === "left" || act === "right") post({ type: "setSide", side: act });
-    else if (act === "lang") save(c => { c.lang = lang() === "zh" ? "en" : "zh"; return c; });
-  });
-}
-function wireCustom(apply) {
-  const menu = document.querySelector(".menu");
-  const pick = menu?.querySelector("[data-colorpick]"), hex = menu?.querySelector("[data-hex]");
-  pick?.addEventListener("change", () => { closeMenu(); apply(pick.value); });
-  hex?.addEventListener("keydown", e => { if (e.key === "Enter" && /^#([0-9a-f]{3}|[0-9a-f]{6})$/i.test(hex.value.trim())) { closeMenu(); apply(hex.value.trim()); } });
+function toast(text) {
+  const t = document.getElementById("toast");
+  t.textContent = text; t.classList.add("on");
+  clearTimeout(toast.timer); toast.timer = setTimeout(() => t.classList.remove("on"), 1400);
 }
 
-/* ---------------- edits ---------------- */
-function addFolder(parentId) {
+async function groupMenu(f, x, y) {
+  const S = L();
+  const pick = await nativeMenu([
+    { id: "rename", title: S.rename },
+    ...(f.parentId ? [] : [{ id: "child", title: S.addChild }]),
+    { id: "color", title: S.color, items: colorItems(f.color, false) },
+    { separator: true },
+    { id: "up", title: S.up }, { id: "down", title: S.down },
+    { separator: true },
+    { id: "delete", title: S.remove, destructive: true },
+  ], x, y);
+  if (!pick) return;
+  if (pick === "rename") { ui.renaming = f.id; render(); }
+  else if (pick === "child") addGroup(f.id);
+  else if (pick === "up" || pick === "down") save(c => moveGroup(c, f.id, pick === "up" ? -1 : 1));
+  else if (pick === "delete") save(c => deleteGroup(c, f.id));
+  else if (pick.startsWith("color:")) setGroupColor(f.id, pick.slice(6));
+  else if (pick === "custom") { const hex = await pickColor(f.color); if (hex) setGroupColor(f.id, hex); }
+}
+function setGroupColor(id, hex) { save(c => { const g = c.folders.find(x => x.id === id); if (g) g.color = hex; return c; }); }
+
+async function projectMenu(key, x, y) {
+  const M = model(), S = L();
+  const folder = M.c.folders.find(f => f.id === M.projectFolderOf(key));
+  const color = M.c.projectColor[key] || folder?.color || "#8e8e93";
+  const pick = await nativeMenu([
+    { id: "color", title: S.color, items: colorItems(color, !!M.c.projectColor[key]) },
+    { id: "move", title: S.moveTo, items: moveItems(M.projectFolderOf(key)) },
+    { separator: true },
+    ...(key !== SCRATCH ? [{ id: "reveal", title: S.reveal }, { id: "copypath", title: S.copyPath }] : []),
+  ], x, y);
+  if (!pick) return;
+  if (pick.startsWith("color:")) save(c => { c.projectColor[key] = pick.slice(6); return c; });
+  else if (pick === "follow") save(c => { delete c.projectColor[key]; return c; });
+  else if (pick === "custom") { const hex = await pickColor(color); if (hex) save(c => { c.projectColor[key] = hex; return c; }); }
+  else if (pick.startsWith("move:")) fileProject(key, pick.slice(5));
+  else if (pick === "reveal") post({ type: "reveal", path: key });
+  else if (pick === "copypath") { post({ type: "copy", text: key }); toast(S.copied); }
+}
+async function sessionMenu(id, x, y) {
+  const M = model(), S = L();
+  const row = M.rows.find(r => r.id === id);
+  const pick = await nativeMenu([
+    { id: "open", title: S.open },
+    { separator: true },
+    { id: "link", title: S.copyLink },
+    { id: "id", title: S.copyId },
+    { separator: true },
+    { id: "move", title: S.moveTo, items: moveItems(row ? M.folderOf(row) : NONE) },
+  ], x, y);
+  if (!pick) return;
+  if (pick === "open") post({ type: "open", id });
+  else if (pick === "link") { post({ type: "copy", text: `claude://claude.ai/epitaxy/${id}` }); toast(S.copied); }
+  else if (pick === "id") { post({ type: "copy", text: id }); toast(S.copied); }
+  else if (pick.startsWith("move:")) { const to = pick.slice(5); save(c => { if (to === NONE) delete c.sessionFolder[id]; else c.sessionFolder[id] = to; return c; }); }
+}
+async function moreMenu(x, y) {
+  const S = L(), side = data.settings.side;
+  const pick = await nativeMenu([
+    { id: "new", title: S.newGroup },
+    { separator: true },
+    { id: "left", title: S.dockLeft, checked: side === "left" },
+    { id: "right", title: S.dockRight, checked: side !== "left" },
+    { separator: true },
+    { id: "lang", title: S.lang },
+  ], x, y);
+  if (pick === "new") addGroup(undefined);
+  else if (pick === "left" || pick === "right") post({ type: "setSide", side: pick });
+  else if (pick === "lang") save(c => { c.lang = lang() === "zh" ? "en" : "zh"; return c; });
+}
+
+/* ---------- edits ---------- */
+function addGroup(parentId) {
   const id = `f-${Date.now()}`;
+  if (data.settings.collapsed) post({ type: "setCollapsed", value: false });
   save(c => {
     const parent = c.folders.find(f => f.id === parentId);
-    c.folders.push({ id, name: parentId ? L().newSub : L().newGroup, color: parent ? parent.color : SWATCHES[(c.folders.length * 5) % SWATCHES.length], collapsed: false, ...(parent ? { parentId } : {}) });
+    const used = new Set(c.folders.map(f => f.color));
+    const color = parent ? parent.color : (SWATCHES.map(s => s[2]).find(h => !used.has(h)) || "#3b82f6");
+    c.folders.push({ id, name: parent ? L().newSub : L().newTop, color, collapsed: false, ...(parent ? { parentId } : {}) });
     if (parent) parent.collapsed = false;
     return c;
   });
   ui.renaming = id; render();
 }
-function moveFolder(c, id, dir) {
+function moveGroup(c, id, dir) {
   const me = c.folders.find(f => f.id === id); if (!me) return c;
   const sibs = c.folders.filter(f => (f.parentId || undefined) === (me.parentId || undefined));
   const other = sibs[sibs.indexOf(me) + dir]; if (!other) return c;
@@ -487,58 +503,67 @@ function moveFolder(c, id, dir) {
   [c.folders[a], c.folders[b]] = [c.folders[b], c.folders[a]];
   return c;
 }
-function deleteFolder(c, id) {
+function deleteGroup(c, id) {
   const gone = c.folders.find(f => f.id === id);
   c.folders = c.folders.filter(f => f.id !== id).map(f => f.parentId === id ? { ...f, parentId: gone?.parentId } : f);
   for (const k of Object.keys(c.projectFolder)) if (c.projectFolder[k] === id) delete c.projectFolder[k];
   for (const k of Object.keys(c.sessionFolder)) if (c.sessionFolder[k] === id) delete c.sessionFolder[k];
   return c;
 }
-function fileProject(key, folderId) {
+function fileProject(key, to) {
   const ids = new Set(data.rows.filter(r => projectKey(r.cwd || "?") === key).map(r => r.id));
   save(c => {
-    if (folderId === NONE) delete c.projectFolder[key]; else c.projectFolder[key] = folderId;
+    if (to === NONE) delete c.projectFolder[key]; else c.projectFolder[key] = to;
     for (const k of Object.keys(c.sessionFolder)) if (ids.has(k)) delete c.sessionFolder[k];
     return c;
   });
 }
+function finishRename(field) {
+  const name = field.value.trim(), id = field.dataset.rename;
+  ui.renaming = null;
+  if (name) save(c => { const g = c.folders.find(f => f.id === id); if (g) g.name = name; return c; }); else render();
+}
 
-/* ---------------- events ---------------- */
+/* ---------- events ---------- */
 document.addEventListener("click", e => {
-  if (!e.target.closest(".menu")) closeMenu();
   const b = e.target.closest("button"); if (!b) return;
-  if (b.dataset.filter) { ui.filter = ui.filter === b.dataset.filter && b.dataset.filter !== "all" ? "all" : b.dataset.filter; render(); }
+  if (b.dataset.filter) { ui.filter = b.dataset.filter; render(); }
   else if (b.dataset.open) post({ type: "open", id: b.dataset.open });
-  else if (b.dataset.toggleFolder && b.dataset.toggleFolder !== NONE && !e.target.closest(".rename")) save(c => { const f = c.folders.find(x => x.id === b.dataset.toggleFolder); if (f) f.collapsed = !f.collapsed; return c; });
+  else if (b.dataset.toggleGroup && b.dataset.toggleGroup !== NONE && !e.target.closest(".rename")) save(c => { const g = c.folders.find(x => x.id === b.dataset.toggleGroup); if (g) g.collapsed = !g.collapsed; return c; });
   else if (b.dataset.toggleProject) save(c => { const k = b.dataset.toggleProject; c.collapsedProjects = c.collapsedProjects.includes(k) ? c.collapsedProjects.filter(x => x !== k) : [...c.collapsedProjects, k]; return c; });
   else if (b.dataset.more) { ui.expanded.has(b.dataset.more) ? ui.expanded.delete(b.dataset.more) : ui.expanded.add(b.dataset.more); render(); }
-  else if (b.hasAttribute("data-addtop")) addFolder(undefined);
+  else if (b.dataset.tab) {
+    if (data.settings.collapsed) { post({ type: "setCollapsed", value: false }); ui.pendingScroll = b.dataset.tab; return; }
+    scrollToGroup(b.dataset.tab);
+  }
+  else if (b.hasAttribute("data-newgroup")) addGroup(undefined);
   else if (b.hasAttribute("data-ax")) post({ type: "askAccessibility" });
-  else if (b.id === "refresh") { b.classList.remove("spin"); void b.offsetWidth; b.classList.add("spin"); post({ type: "refresh" }); }
-  else if (b.id === "side") post({ type: "setSide", side: data.settings.side === "left" ? "right" : "left" });
-  else if (b.id === "fold") post({ type: "setCollapsed", value: true });
-  else if (b.id === "strip") post({ type: "setCollapsed", value: false });
-  else if (b.id === "more") { const r = b.getBoundingClientRect(); mainMenu(r.left - 140, r.bottom + 4); }
+  else if (b.id === "refresh") post({ type: "refresh" });
+  else if (b.id === "fold") post({ type: "setCollapsed", value: !data.settings.collapsed });
+  else if (b.id === "more") { const r = b.getBoundingClientRect(); moreMenu(r.left, r.top); }
 });
+function scrollToGroup(id) {
+  const g = document.getElementById("g-" + id); if (!g) return;
+  if (g.classList.contains("closed") && id !== NONE) save(c => { const x = c.folders.find(f => f.id === id); if (x) x.collapsed = false; return c; });
+  document.getElementById("g-" + id)?.scrollIntoView({ block: "start" });
+}
 document.addEventListener("contextmenu", e => {
   e.preventDefault();
-  const folder = e.target.closest("[data-folder]"), project = e.target.closest("[data-project]"), session = e.target.closest("[data-session]");
-  if (session) sessionMenu(session.dataset.session, e.clientX, e.clientY);
-  else if (project) projectMenu(project.dataset.project, e.clientX, e.clientY);
-  else if (folder && folder.dataset.folder !== NONE) folderMenu(config().folders.find(f => f.id === folder.dataset.folder), e.clientX, e.clientY);
+  const s = e.target.closest("[data-session]"), p = e.target.closest("[data-project]"), g = e.target.closest("[data-group]"), t = e.target.closest("[data-tab]");
+  const id = s?.dataset.session ?? p?.dataset.project ?? g?.dataset.group ?? t?.dataset.tab;
+  if (s) sessionMenu(id, e.clientX, e.clientY);
+  else if (p) projectMenu(id, e.clientX, e.clientY);
+  else if ((g || t) && id !== NONE) { const f = config().folders.find(x => x.id === id); if (f) groupMenu(f, e.clientX, e.clientY); }
 });
 document.addEventListener("keydown", e => {
-  if (e.key === "Escape") { closeMenu(); if (ui.renaming) { ui.renaming = null; render(); } }
   const field = e.target.closest?.(".rename");
-  if (field && e.key === "Enter") { const name = field.value.trim(); const id = field.dataset.rename; ui.renaming = null; if (name) save(c => { c.folders.find(f => f.id === id).name = name; return c; }); else render(); }
+  if (field && e.key === "Enter") finishRename(field);
+  if (e.key === "Escape" && ui.renaming) { ui.renaming = null; render(); }
 });
-document.addEventListener("focusout", e => {
-  const field = e.target.closest?.(".rename");
-  if (field && ui.renaming) { const name = field.value.trim(); const id = field.dataset.rename; ui.renaming = null; if (name) save(c => { c.folders.find(f => f.id === id).name = name; return c; }); else render(); }
-});
+document.addEventListener("focusout", e => { const field = e.target.closest?.(".rename"); if (field && ui.renaming) finishRename(field); });
 document.getElementById("search").addEventListener("input", e => { ui.query = e.target.value; render(); });
 
-/* drag a project or a session onto a folder */
+/* drag a project or session onto a group or its tab */
 let dragging = null;
 document.addEventListener("dragstart", e => {
   const s = e.target.closest?.("[data-session]"), p = e.target.closest?.("[data-project]");
@@ -559,28 +584,31 @@ document.addEventListener("drop", e => {
   e.preventDefault();
   const to = z.dataset.zone;
   if (dragging.kind === "project") fileProject(dragging.id, to);
-  else save(c => { if (to === NONE) delete c.sessionFolder[dragging.id]; else c.sessionFolder[dragging.id] = to; return c; });
+  else { const id = dragging.id; save(c => { if (to === NONE) delete c.sessionFolder[id]; else c.sessionFolder[id] = to; return c; }); }
 });
 
 /* width: drag the inner edge */
 (() => {
   const grip = document.getElementById("grip");
-  let startX = 0, startW = 0, timer;
-  grip.addEventListener("pointerdown", e => { startX = e.screenX; startW = innerWidth; grip.setPointerCapture(e.pointerId); });
+  let x0 = 0, w0 = 0, timer;
+  grip.addEventListener("pointerdown", e => { x0 = e.screenX; w0 = innerWidth; grip.setPointerCapture(e.pointerId); });
   grip.addEventListener("pointermove", e => {
     if (!grip.hasPointerCapture(e.pointerId)) return;
-    const dx = e.screenX - startX, w = data.settings.side === "left" ? startW + dx : startW - dx;
+    const dx = e.screenX - x0, w = data.settings.side === "left" ? w0 + dx : w0 - dx;
     clearTimeout(timer); timer = setTimeout(() => post({ type: "setWidth", width: w }), 16);
   });
 })();
 
-/* ---------------- from the app ---------------- */
+/* ---------- from the app ---------- */
 window.ST = {
   update(next) {
     data = { ...data, ...next };
     if (next.config !== undefined) ensureLayout();
     render();
+    if (ui.pendingScroll && !data.settings.collapsed) { const id = ui.pendingScroll; ui.pendingScroll = null; requestAnimationFrame(() => scrollToGroup(id)); }
   },
+  menuDone(request, id) { const r = menuWaits.get(request); menuWaits.delete(request); r?.(id); },
+  colorDone(request, hex) { const r = colorWaits.get(request); colorWaits.delete(request); r?.(hex); },
 };
 render();
 </script>

@@ -1,4 +1,4 @@
-import Foundation
+import AppKit
 
 /// One Code session as the panel shows it.
 struct SessionRow: Codable {
@@ -6,8 +6,8 @@ struct SessionRow: Codable {
     let cliId: String
     let title: String
     let cwd: String
-    /// running: a turn is under way. yours: the last turn ended and the session has not been
-    /// opened since. idle: seen, nothing pending.
+    /// running: a turn is under way. asking: the last turn ended on a question for the person.
+    /// unread: the last turn ended and the session has not been opened since. idle: nothing pending.
     let status: String
     let lastActivityAt: Double
 }
@@ -23,7 +23,9 @@ final class SessionIndex {
 
     /// A turn with no activity for this long is not counted as running (a crash leaves no end mark).
     private let staleRunMs: Double = 30 * 60 * 1000
+    static let transcripts = FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent(".claude/projects")
     private var cache: [String: (mtime: Date, row: SessionRow?)] = [:]
+    private var claudeLaunchMs: Double = 0
 
     /// The organization folder written most recently, or nil when Claude has none.
     func currentFolder() -> URL? {
@@ -43,6 +45,8 @@ final class SessionIndex {
     /// Every unarchived session, re-reading only files that changed since the last call.
     func read() -> (rows: [SessionRow], error: String?) {
         guard let dir = currentFolder() else { return ([], "NO_INDEX") }
+        let launch = (NSRunningApplication.runningApplications(withBundleIdentifier: "com.anthropic.claudefordesktop").first?.launchDate?.timeIntervalSince1970 ?? 0) * 1000
+        if launch != claudeLaunchMs { claudeLaunchMs = launch; cache.removeAll() }
         let fm = FileManager.default
         let now = Date().timeIntervalSince1970 * 1000
         let files = (try? fm.contentsOfDirectory(at: dir, includingPropertiesForKeys: [.contentModificationDateKey])) ?? []
@@ -65,11 +69,59 @@ final class SessionIndex {
         guard let id = f["sessionId"] as? String, (f["isArchived"] as? Bool) != true else { return nil }
         func num(_ k: String) -> Double { (f[k] as? NSNumber)?.doubleValue ?? 0 }
         let userAt = num("latestUserFrameAt"), edgeAt = num("lastTurnEdgeAt"), lastAt = num("lastActivityAt")
+        let cli = f["cliSessionId"] as? String ?? "", cwd = f["cwd"] as? String ?? ""
+        let askAt = ((f["standingAsk"] as? [String: Any])?["at"] as? NSNumber)?.doubleValue ?? 0
+        // The index is written at turn edges, so mid-turn it can still look finished: a recently
+        // touched session is judged by the tail of its transcript instead.
+        let recent = now - max(lastAt, edgeAt, userAt) < staleRunMs
         let status: String
-        if userAt > edgeAt && now - lastAt < staleRunMs { status = "running" }
-        else if num("completedTurns") > 0 && edgeAt > num("lastFocusedAt") { status = "yours" }
+        if (userAt > edgeAt && recent) || (recent && transcriptSaysRunning(cli: cli, cwd: cwd, now: now)) { status = "running" }
+        else if askAt > 0 && askAt >= edgeAt && userAt <= askAt { status = "asking" }
+        // Claude keeps "unread" in memory, so a turn that ended before Claude last started is read.
+        else if num("completedTurns") > 0 && edgeAt > num("lastFocusedAt") + 3000 && edgeAt > claudeLaunchMs { status = "unread" }
         else { status = "idle" }
-        return SessionRow(id: id, cliId: f["cliSessionId"] as? String ?? "", title: f["title"] as? String ?? "",
-                          cwd: f["cwd"] as? String ?? "", status: status, lastActivityAt: lastAt)
+        return SessionRow(id: id, cliId: cli, title: f["title"] as? String ?? "",
+                          cwd: cwd, status: status, lastActivityAt: max(lastAt, edgeAt))
+    }
+
+    /// Whether the transcript's last message is mid-turn: the model asked for a tool, or a prompt
+    /// or tool result is waiting on the model. An interrupted turn and a stale file are not running.
+    private func transcriptSaysRunning(cli: String, cwd: String, now: Double) -> Bool {
+        guard !cli.isEmpty, let url = transcript(cli: cli, cwd: cwd),
+              let mtime = (try? url.resourceValues(forKeys: [.contentModificationDateKey]))?.contentModificationDate,
+              now - mtime.timeIntervalSince1970 * 1000 < staleRunMs,
+              let handle = try? FileHandle(forReadingFrom: url) else { return false }
+        defer { try? handle.close() }
+        let size = (try? handle.seekToEnd()) ?? 0
+        try? handle.seek(toOffset: size > 65536 ? size - 65536 : 0)
+        let tail = String(decoding: handle.readDataToEndOfFile(), as: UTF8.self)
+        for line in tail.split(separator: "\n").reversed() {
+            guard let obj = try? JSONSerialization.jsonObject(with: Data(line.utf8)) as? [String: Any],
+                  let type = obj["type"] as? String, type == "user" || type == "assistant" else { continue }
+            let message = obj["message"] as? [String: Any] ?? [:]
+            if type == "assistant" { return (message["stop_reason"] as? String) != "end_turn" }
+            if line.contains("[Request interrupted") { return false }
+            return true
+        }
+        return false
+    }
+
+    private var transcriptPaths: [String: URL] = [:]
+
+    /// ~/.claude/projects/<cwd with every non-alphanumeric as "-">/<cli>.jsonl, else a search.
+    private func transcript(cli: String, cwd: String) -> URL? {
+        if let hit = transcriptPaths[cli], FileManager.default.fileExists(atPath: hit.path) { return hit }
+        let encoded = String(cwd.map { $0.isASCII && ($0.isLetter || $0.isNumber) ? $0 : "-" })
+        var found: URL? = Self.transcripts.appendingPathComponent(encoded).appendingPathComponent("\(cli).jsonl")
+        if !FileManager.default.fileExists(atPath: found!.path) {
+            found = nil
+            let dirs = (try? FileManager.default.contentsOfDirectory(at: Self.transcripts, includingPropertiesForKeys: nil)) ?? []
+            for dir in dirs {
+                let candidate = dir.appendingPathComponent("\(cli).jsonl")
+                if FileManager.default.fileExists(atPath: candidate.path) { found = candidate; break }
+            }
+        }
+        if let found { transcriptPaths[cli] = found }
+        return found
     }
 }
