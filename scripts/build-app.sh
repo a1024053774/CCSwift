@@ -46,5 +46,14 @@ cat > "$APP/Contents/Info.plist" <<PLIST
 </plist>
 PLIST
 
-codesign --force --deep --sign - "$APP"
+# Sign with a stable identity when one is in the keychain (an "Apple Development" or
+# "Developer ID Application" certificate, or SIGN_ID), so macOS keeps the Accessibility
+# grant across rebuilds; an ad-hoc signature changes with every build and loses it.
+SIGN_ID="${SIGN_ID:-$(security find-identity -v -p codesigning 2>/dev/null | awk -F'"' '/Developer ID Application|Apple Development/ {print $2; exit}')}"
+if [ -n "$SIGN_ID" ]; then
+  codesign --force --sign "$SIGN_ID" --options runtime --timestamp=none "$APP"
+else
+  echo "No signing identity found; signing ad hoc (Accessibility must be granted again after each build)." >&2
+  codesign --force --sign - "$APP"
+fi
 echo "$APP"

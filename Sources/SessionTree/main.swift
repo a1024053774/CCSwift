@@ -32,6 +32,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKScriptMessageHandler
         buildPanel()
         buildStatusItem()
         tracker.onChange = { [weak self] in self?.place() }
+        tracker.onAccessChange = { [weak self] in self?.push() }
         watcher = FolderWatcher(paths: [SessionIndex.root.path, TreeStore.dir.path, SessionIndex.transcripts.path]) { [weak self] in self?.push() }
         place()
     }

@@ -10,6 +10,7 @@ final class ClaudeWindowTracker {
     static let bundleID = "com.anthropic.claudefordesktop"
 
     var onChange: () -> Void = {}
+    var onAccessChange: () -> Void = {}
     private var observer: AXObserver?
     private var observedPid: pid_t = 0
 
@@ -19,6 +20,15 @@ final class ClaudeWindowTracker {
                      NSWorkspace.didTerminateApplicationNotification, NSWorkspace.activeSpaceDidChangeNotification] {
             center.addObserver(forName: name, object: nil, queue: .main) { [weak self] _ in
                 self?.attachIfNeeded()
+                self?.onChange()
+            }
+        }
+        // macOS announces Accessibility changes for every app; re-check ours when it does, so a
+        // grant made in System Settings takes effect without a restart.
+        DistributedNotificationCenter.default().addObserver(forName: NSNotification.Name("com.apple.accessibility.api"), object: nil, queue: .main) { [weak self] _ in
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) {
+                self?.attachIfNeeded()
+                self?.onAccessChange()
                 self?.onChange()
             }
         }
@@ -64,7 +74,7 @@ final class ClaudeWindowTracker {
     }
 
     /// Listens to Claude's window moving and resizing, when Accessibility allows it.
-    private func attachIfNeeded() {
+    func attachIfNeeded() {
         guard AXIsProcessTrusted(), let pid = claudeApp?.processIdentifier, pid != observedPid else { return }
         if let old = observer {
             CFRunLoopRemoveSource(CFRunLoopGetMain(), AXObserverGetRunLoopSource(old), .defaultMode)
