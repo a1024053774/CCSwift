@@ -71,6 +71,15 @@ body.left .tab.on { translate: 2px 0; }
 .tabtool { width: 26px; height: 26px; border-radius: 7px; display: grid; place-items: center; color: var(--ink-2); flex: none; }
 .tabtool:hover { background: var(--fill-2); color: var(--ink); }
 .tabtool svg { width: 15px; height: 15px; }
+.tabtool.lang { font: 600 10.5px/1 var(--f); }
+.rings { display: grid; gap: 8px; padding-top: 6px; margin-top: 2px; border-top: 1px solid var(--line); width: 30px; justify-items: center; }
+.ring { position: relative; width: 28px; height: 38px; display: grid; justify-items: center; }
+.ring svg { width: 28px; height: 28px; }
+.ring .track { fill: none; stroke: var(--fill-2); stroke-width: 3; }
+.ring .bar { fill: none; stroke-width: 3; stroke-linecap: round; transition: stroke-dasharray .4s var(--ease); }
+.ring .pct { position: absolute; top: 0; left: 0; width: 28px; height: 28px; display: grid; place-items: center; font: 600 9px/1 var(--f); color: var(--ink); font-variant-numeric: tabular-nums; }
+.ring .lbl { font: 500 9px/1 var(--mono); color: var(--ink-3); margin-top: 1px; }
+.ring.stale { opacity: .5; }
 
 /* ---------- top of the pages ---------- */
 .top { padding: 10px 10px 8px; display: grid; gap: 8px; border-bottom: 1px solid var(--line); }
@@ -215,7 +224,8 @@ const STR = {
     up: "上移", down: "下移", remove: "删除组", moveTo: "移动到", open: "打开会话",
     copyLink: "复制链接", copyId: "复制会话 ID", copyPath: "复制项目路径", reveal: "在访达中显示", copied: "已复制",
     refresh: "刷新", side: "换到另一侧", fold: "收起面板", unfold: "展开面板", more: "更多",
-    dockLeft: "贴在左侧", dockRight: "贴在右侧", lang: "English",
+    dockLeft: "贴到左侧", dockRight: "贴到右侧", lang: "English",
+    fiveHour: "5 小时额度", weekly: "7 天额度", usageTip: (n, p, t) => `${n}已用 ${p}% · 更新于 ${t}`, usageStale: "（Claude 最近没有刷新，右键菜单栏里的 Claude 图标可让它更新）",
     noIndex: "没有找到 Claude 的本地会话记录。打开过一次 Claude 桌面端后再来。", noMatch: "没有符合条件的会话",
     axHint: "允许辅助功能后，面板会跟着 Claude 窗口移动。", axAllow: "去允许",
   },
@@ -228,6 +238,7 @@ const STR = {
     copyLink: "Copy link", copyId: "Copy session ID", copyPath: "Copy project path", reveal: "Show in Finder", copied: "Copied",
     refresh: "Refresh", side: "Move to the other side", fold: "Fold panel", unfold: "Open panel", more: "More",
     dockLeft: "Dock left", dockRight: "Dock right", lang: "中文",
+    fiveHour: "5-hour limit", weekly: "Weekly limit", usageTip: (n, p, t) => `${n}: ${p}% used · updated ${t}`, usageStale: " (Claude hasn't refreshed lately; right-click its menu bar icon to update)",
     noIndex: "Can't find Claude's local sessions. Open Claude's desktop app once, then come back.", noMatch: "No sessions match",
     axHint: "Allow Accessibility and the panel moves with Claude's window.", axAllow: "Allow",
   },
@@ -398,8 +409,28 @@ function tabsHTML(M) {
     }).join("")
     + (unfiled ? `<button type="button" class="tab unfiled ${ui.inView === NONE ? "on" : ""}" style="--c:#8e8e93" data-tab="${NONE}" data-zone="${NONE}" title="${S.unfiled}">${S.unfiled}</button>` : "")
     + `<span class="spacer"></span>`
+    + tool("addgroup", S.newGroup, '<path d="M8 3.2v9.6M3.2 8h9.6"/>')
+    + tool("swapside", side === "left" ? S.dockRight : S.dockLeft, '<path d="M4.5 4.5L2 7l2.5 2.5M11.5 6.5L14 9l-2.5 2.5M2 7h8M6 9h8"/>')
+    + `<button type="button" class="tabtool lang" id="lang" title="${S.lang}" aria-label="${S.lang}">${lang() === "zh" ? "EN" : "中"}</button>`
     + tool("refresh", S.refresh, '<path d="M13.2 8a5.2 5.2 0 1 1-1.5-3.7M13.2 2.6v2.8h-2.8"/>')
-    + tool("more", S.more, '<circle cx="3.5" cy="8" r=".6"/><circle cx="8" cy="8" r=".6"/><circle cx="12.5" cy="8" r=".6"/>');
+    + ringsHTML();
+}
+/** The 5-hour and weekly plan usage as two rings; colour by how much is used. */
+function ringsHTML() {
+  const u = data.usage, S = L();
+  if (!u) return "";
+  const stale = data.now - u.at > 30 * 60e3;
+  const ring = (pct, label, name) => {
+    if (pct == null) return "";
+    const p = Math.max(0, Math.min(100, Math.round(pct)));
+    const color = p >= 90 ? "#e5484d" : p >= 70 ? "#f2780c" : p >= 50 ? "#d4a514" : "#30b85a";
+    const r = 11, c = 2 * Math.PI * r, dash = (p / 100) * c;
+    const tip = S.usageTip(name, p, when(u.at)) + (stale ? S.usageStale : "");
+    return `<div class="ring ${stale ? "stale" : ""}" title="${esc(tip)}" aria-label="${esc(tip)}" role="img">
+      <svg viewBox="0 0 28 28"><circle cx="14" cy="14" r="${r}" class="track"/><circle cx="14" cy="14" r="${r}" class="bar" style="stroke:${color}" stroke-dasharray="${dash.toFixed(1)} ${c.toFixed(1)}" transform="rotate(-90 14 14)"/></svg>
+      <span class="pct">${p}</span><span class="lbl">${label}</span></div>`;
+  };
+  return `<div class="rings">${ring(u.fiveHour, "5h", S.fiveHour)}${ring(u.weekly, "7d", S.weekly)}</div>`;
 }
 function render() {
   const M = model(), S = L();
@@ -535,21 +566,6 @@ async function sessionMenu(id, x, y) {
   else if (pick === "id") { post({ type: "copy", text: id }); toast(S.copied); }
   else if (pick.startsWith("move:")) { const to = pick.slice(5); save(c => { if (to === NONE) delete c.sessionFolder[id]; else c.sessionFolder[id] = to; return c; }); }
 }
-async function moreMenu(x, y) {
-  const S = L(), side = data.settings.side;
-  const pick = await nativeMenu([
-    { id: "new", title: S.newGroup },
-    { separator: true },
-    { id: "left", title: S.dockLeft, checked: side === "left" },
-    { id: "right", title: S.dockRight, checked: side !== "left" },
-    { separator: true },
-    { id: "lang", title: S.lang },
-  ], x, y);
-  if (pick === "new") addGroup(undefined);
-  else if (pick === "left" || pick === "right") post({ type: "setSide", side: pick });
-  else if (pick === "lang") save(c => { c.lang = lang() === "zh" ? "en" : "zh"; return c; });
-}
-
 /* ---------- edits ---------- */
 function addGroup(parentId) {
   const id = `f-${Date.now()}`;
@@ -609,7 +625,9 @@ document.addEventListener("click", e => {
   else if (b.hasAttribute("data-ax")) post({ type: "askAccessibility" });
   else if (b.id === "refresh") post({ type: "refresh" });
   else if (b.id === "fold") post({ type: "setCollapsed", value: !data.settings.collapsed });
-  else if (b.id === "more") { const r = b.getBoundingClientRect(); moreMenu(r.left, r.top); }
+  else if (b.id === "addgroup") addGroup(undefined);
+  else if (b.id === "swapside") post({ type: "setSide", side: data.settings.side === "left" ? "right" : "left" });
+  else if (b.id === "lang") save(c => { c.lang = lang() === "zh" ? "en" : "zh"; return c; });
 });
 function scrollToGroup(id) {
   const g = document.getElementById("g-" + id); if (!g) return;

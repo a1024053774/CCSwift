@@ -31,7 +31,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKScriptMessageHandler
     func applicationDidFinishLaunching(_ note: Notification) {
         buildPanel()
         buildStatusItem()
-        tracker.onChange = { [weak self] in self?.place() }
+        tracker.onChange = { [weak self] in self?.place(); if self?.tracker.isClaudeFrontmost == true { self?.push() } }
         tracker.onAccessChange = { [weak self] in self?.push() }
         watcher = FolderWatcher(paths: [SessionIndex.root.path, TreeStore.dir.path, SessionIndex.transcripts.path]) { [weak self] in self?.push() }
         place()
@@ -120,8 +120,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKScriptMessageHandler
         let settingsJSON = (try? JSONEncoder().encode(settings)).map { String(decoding: $0, as: UTF8.self) } ?? "{}"
         let lang = (Locale.preferredLanguages.first ?? "en").hasPrefix("zh") ? "zh" : "en"
         let errorJSON = error.map { "\"\($0)\"" } ?? "null"
+        let usage = PlanUsage.latest(org: index.currentFolder()?.lastPathComponent)
+        let usageJSON = usage.flatMap { try? JSONEncoder().encode($0) }.map { String(decoding: $0, as: UTF8.self) } ?? "null"
         let js = """
-        window.ST && ST.update({rows: \(rowsJSON), error: \(errorJSON), config: \(store.readConfig()), \
+        window.ST && ST.update({rows: \(rowsJSON), error: \(errorJSON), config: \(store.readConfig()), usage: \(usageJSON), \
         settings: \(settingsJSON), canFollow: \(tracker.canFollowLive), systemLang: "\(lang)", now: \(Date().timeIntervalSince1970 * 1000)})
         """
         web.evaluateJavaScript(js)

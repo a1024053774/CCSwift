@@ -125,3 +125,35 @@ final class SessionIndex {
         return found
     }
 }
+
+/// How much of the plan is used, from Claude Desktop's own record. Desktop asks claude.ai while it
+/// runs and keeps the answers in plan-usage-history.json (fh: the 5-hour window, sd: the weekly
+/// one, in percent), each labelled with its organization. Read only: no sign-in, no network.
+struct PlanUsage: Codable {
+    let fiveHour: Double?
+    let weekly: Double?
+    /// When Desktop read it, in milliseconds.
+    let at: Double
+
+    static let file = FileManager.default.homeDirectoryForCurrentUser
+        .appendingPathComponent("Library/Application Support/Claude/plan-usage-history.json")
+
+    /// The newest sample for the organization (the index folder's name), else the newest of all.
+    static func latest(org: String?) -> PlanUsage? {
+        guard let data = try? Data(contentsOf: file),
+              let obj = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+              let samples = obj["samples"] as? [[String: Any]] else { return nil }
+        func num(_ v: Any?) -> Double? { (v as? NSNumber)?.doubleValue }
+        var best: PlanUsage?, bestOrg: PlanUsage?
+        for sample in samples {
+            guard let t = num(sample["t"]) else { continue }
+            let u = sample["u"] as? [String: Any] ?? sample
+            let usage = PlanUsage(fiveHour: num(u["fh"]), weekly: num(u["sd"]), at: t)
+            if usage.fiveHour == nil && usage.weekly == nil { continue }
+            if best == nil || t > best!.at { best = usage }
+            if let org, sample["org"] as? String == org, bestOrg == nil || t > bestOrg!.at { bestOrg = usage }
+        }
+        return bestOrg ?? best
+    }
+}
+
