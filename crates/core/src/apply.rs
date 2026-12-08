@@ -270,7 +270,12 @@ pub fn apply_plan(ctx: &Ctx, mut plan: Plan, state: &mut State, reason: &str) ->
 
 /// Plan and apply until nothing is left (a few rounds at most), under the lock.
 pub fn run_sync(ctx: &Ctx, reason: &str) -> Result<(Plan, Outcome)> {
-    let _lock = Lock::acquire(ctx, Duration::from_secs(30))?;
+    let lock = Lock::acquire(ctx, Duration::from_secs(30))?;
+    run_sync_locked(ctx, reason, &lock)
+}
+
+/// [`run_sync`] for a caller that already holds the lock.
+pub(crate) fn run_sync_locked(ctx: &Ctx, reason: &str, _lock: &Lock) -> Result<(Plan, Outcome)> {
     clear_stale_restart_hint(ctx)?;
     let mut total = Outcome::default();
     let mut last = Plan::default();

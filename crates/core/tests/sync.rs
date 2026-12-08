@@ -5,7 +5,7 @@ use cc_same_core::apply::{apply_plan, run_sync};
 use cc_same_core::plan::build_plan;
 use cc_same_core::watch::{self, WatchOptions};
 use cc_same_core::{
-    desktop, fsx, scan, snapshot, Config, Ctx, FakeDesktop, LogSink, Partition, Paths, Plan, State, Surface,
+    desktop, fsx, logins, scan, snapshot, Config, Ctx, FakeDesktop, LogSink, Partition, Paths, Plan, State, Surface,
 };
 use serde_json::{json, Value};
 use std::fs;
@@ -638,6 +638,53 @@ fn cowork_sessions_are_left_alone() {
     assert_eq!(fs::read_dir(&b).unwrap().count(), 0);
     // Their records still tell which account is whose.
     assert_eq!(scan::account_labels(&ctx).get(A.0).map(String::as_str), Some("a@example.com"));
+}
+
+// ---------------------------------------------------------------------------- switching accounts
+
+/// Claude signed in to A, with a sign-in kept for B.
+fn signed_in_to_a_with_b_kept(e: &Env) {
+    fs::write(e.user_data.join("config.json"), json!({"lastKnownAccountUuid": A.0}).to_string()).unwrap();
+    let kept = e.state_dir.join("logins").join(B.0);
+    fs::create_dir_all(&kept).unwrap();
+    fs::write(kept.join("config.json"), json!({"lastKnownAccountUuid": B.0}).to_string()).unwrap();
+}
+
+/// Without the background agent nothing else runs between Claude quitting on A and opening on B:
+/// the switch itself has to bring over what changed since the last sync, such as a question
+/// answered in A (`standingAsk` gone) and one asked since.
+#[test]
+fn a_switch_brings_over_what_changed_since_the_last_sync() {
+    let e = Env::new();
+    let (answered, asked, new) = (uid(), uid(), uid());
+    e.code(B);
+    e.record(A, &answered, 100_000, json!({"standingAsk": {"at": 90_000}}));
+    e.record(A, &asked, 100_000, json!({}));
+    signed_in_to_a_with_b_kept(&e);
+    e.sync();
+    assert_eq!(e.read(B, &answered)["standingAsk"], json!({"at": 90_000}));
+
+    e.record(A, &answered, 200_000, json!({"lastFocusedAt": 195_000}));
+    e.record(A, &asked, 200_000, json!({"standingAsk": {"at": 199_000}, "lastTurnEdgeAt": 199_000}));
+    e.record(A, &new, 200_000, json!({"title": "started since"}));
+    logins::switch(&e.ctx(), logins::Target::Account(B.0), &desktop::Watch::default()).unwrap();
+
+    assert!(e.read(B, &answered).get("standingAsk").is_none(), "answered in A, still asking in B");
+    assert_eq!(e.read(B, &answered)["lastFocusedAt"], 195_000);
+    assert_eq!(e.read(B, &asked)["standingAsk"], json!({"at": 199_000}));
+    assert_eq!(e.read(B, &new)["title"], "started since");
+}
+
+/// Syncing is the user's choice: a switch on a Mac that never synced copies nothing.
+#[test]
+fn a_switch_before_the_first_sync_copies_nothing() {
+    let e = Env::new();
+    let x = uid();
+    e.code(B);
+    e.record(A, &x, 100_000, json!({}));
+    signed_in_to_a_with_b_kept(&e);
+    logins::switch(&e.ctx(), logins::Target::Account(B.0), &desktop::Watch::default()).unwrap();
+    assert!(!e.exists(B, &format!("local_{x}.json")));
 }
 
 // ---------------------------------------------------------------------------- the agent

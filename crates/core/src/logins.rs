@@ -137,7 +137,7 @@ pub struct Switched {
     pub launched: bool,
 }
 
-/// Quit Claude, set its sign-in aside, put `target`'s back, and start Claude again if it was
+/// Quit Claude, sync sessions, set its sign-in aside, put `target`'s back, and start Claude again if it was
 /// running (or, to sign in, in any case). `watch` follows Claude's quit, and can stop waiting for
 /// it; once Claude has quit, the switch goes through. Should it fail after Claude quit, Claude
 /// starts again as it was.
@@ -150,14 +150,14 @@ pub fn switch(ctx: &Ctx, target: Target, watch: &desktop::Watch) -> Result<Switc
         Target::Account(account) => Some(account.to_string()),
         Target::SignedOut => None,
     };
-    let _lock = crate::apply::Lock::acquire(ctx, Duration::from_secs(30))?;
+    let lock = crate::apply::Lock::acquire(ctx, Duration::from_secs(30))?;
     if let Some(account) = &to {
         if !is_saved(&ctx.paths, account) && desktop::last_known_account(ctx).as_ref() != Some(account) {
             return Err(Refused::NothingSaved.into());
         }
     }
     let was_running = desktop::is_running(ctx);
-    let from = quit_and_swap(ctx, to.as_deref(), was_running, watch).inspect_err(|error| {
+    let from = quit_and_swap(ctx, to.as_deref(), was_running, watch, &lock).inspect_err(|error| {
         // Not while its updater replaces the app: starting Claude then breaks it.
         let updating = error.downcast_ref::<desktop::NotReady>() == Some(&desktop::NotReady::Updating);
         if was_running && !updating && !desktop::is_running(ctx) {
@@ -174,7 +174,13 @@ pub fn switch(ctx: &Ctx, target: Target, watch: &desktop::Watch) -> Result<Switc
 }
 
 /// Make sure Claude and its updater are done, then trade sign-ins; who was signed in.
-fn quit_and_swap(ctx: &Ctx, to: Option<&str>, was_running: bool, watch: &desktop::Watch) -> Result<Option<String>> {
+fn quit_and_swap(
+    ctx: &Ctx,
+    to: Option<&str>,
+    was_running: bool,
+    watch: &desktop::Watch,
+    lock: &crate::apply::Lock,
+) -> Result<Option<String>> {
     if was_running {
         desktop::quit(ctx, QUIT_TIMEOUT, watch)?;
     }
@@ -185,6 +191,11 @@ fn quit_and_swap(ctx: &Ctx, to: Option<&str>, was_running: bool, watch: &desktop
     }
     recover(&ctx.paths)?;
     let from = desktop::last_known_account(ctx);
+    // Claude has written its last and the next account has not read its list yet: the only moment
+    // a switch can hand over what changed since the last sync. Once the user has synced, that is.
+    if crate::State::load(&ctx.paths).last_sync.is_some() {
+        crate::apply::run_sync_locked(ctx, "switch", lock).context("syncing sessions before the switch")?;
+    }
     // Before any sign-in moves: an error here refuses the switch with nothing changed.
     let carried = crate::desktop_prefs::carry(&ctx.paths, from.as_deref(), to, ctx.config().keep_browser_sign_ins)
         .context("carrying Desktop preferences to the next account")?;
