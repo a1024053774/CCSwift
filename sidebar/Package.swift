@@ -2,10 +2,13 @@
 import PackageDescription
 
 let package = Package(
-    name: "SessionTree",
+    name: "CCSwiftSidebar",
     platforms: [.macOS(.v14)],
     targets: [
-        // Web holds the panel's page; scripts/build-app.sh copies it into the app.
-        .executableTarget(name: "SessionTree", path: "Sources/SessionTree", exclude: ["Web"])
+        // What can be checked without a screen: reading sessions, what needs the person, window fit.
+        .target(name: "SidebarCore"),
+        // Web holds the panel's page; scripts/bundle-macos.sh copies it into the app.
+        .executableTarget(name: "CCSwiftSidebar", dependencies: ["SidebarCore"], exclude: ["Web"]),
+        .testTarget(name: "SidebarCoreTests", dependencies: ["SidebarCore"]),
     ]
 )

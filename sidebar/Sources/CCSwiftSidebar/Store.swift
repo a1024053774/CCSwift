@@ -40,9 +40,8 @@ final class TreeStore {
     }
 }
 
-/// The panel's own settings: which side it sits on, whether it is folded, its width.
+/// The panel's own settings: whether it is folded, its width.
 struct PanelSettings: Codable {
-    var side: String = "right"
     var collapsed: Bool = false
     var width: Double = 320
 

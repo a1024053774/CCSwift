@@ -1,4 +1,5 @@
 import AppKit
+import SidebarCore
 import WebKit
 
 /// A panel that can take typing (search, renames) without pulling focus away from Claude
@@ -16,26 +17,53 @@ final class PanelWebView: WKWebView {
 final class AppDelegate: NSObject, NSApplicationDelegate, WKScriptMessageHandler, WKNavigationDelegate {
     private var panel: SidePanel!
     private var web: PanelWebView!
-    private var statusItem: NSStatusItem!
     private let tracker = ClaudeWindowTracker()
-    private let index = SessionIndex()
+    private let index = SessionIndex(claudeData: Places.claudeData, transcripts: Places.transcripts)
     private let store = TreeStore()
     private var settings = PanelSettings.load()
     private var watcher: FolderWatcher?
-    private var hiddenByUser = false
     private var pageReady = false
+    private var attention = (try? Data(contentsOf: Places.attention)).flatMap { try? JSONDecoder().decode(Attention.self, from: $0) } ?? Attention()
+    /// What the last "handled" replaced, for undoing it.
+    private var beforeHandled: Attention.Marks?
+    private var accounts: CCSwift.Accounts?
+    /// The account a switch is heading for.
+    private var switchingTo: String?
 
     static let collapsedWidth: CGFloat = 40
     static let gap: CGFloat = 6
 
     func applicationDidFinishLaunching(_ note: Notification) {
+        guard CCSwift.settings().sidePanel else { return NSApp.terminate(nil) }
         buildPanel()
-        buildStatusItem()
-        tracker.onChange = { [weak self] in self?.place(); if self?.tracker.isClaudeFrontmost == true { self?.push() } }
+        tracker.onChange = { [weak self] in
+            guard let self else { return }
+            place()
+            if tracker.isClaudeFrontmost { push() }
+        }
+        tracker.onMove = { [weak self] in self?.place() }
+        tracker.onActivate = { [weak self] in self?.readAccounts() }
         tracker.onAccessChange = { [weak self] in self?.push() }
-        watcher = FolderWatcher(paths: [SessionIndex.root.path, TreeStore.dir.path, SessionIndex.transcripts.path]) { [weak self] in self?.push() }
+        watcher = FolderWatcher(paths: [
+            Places.claudeData.appendingPathComponent("claude-code-sessions").path, Places.state.path,
+            TreeStore.dir.path, Places.transcripts.path,
+        ]) { [weak self] in
+            // Turned off in CCSwift's settings.
+            if CCSwift.settings().sidePanel { self?.push() } else { NSApp.terminate(nil) }
+        }
+        NSWorkspace.shared.notificationCenter.addObserver(forName: NSWorkspace.didTerminateApplicationNotification, object: nil, queue: .main) { note in
+            let app = note.userInfo?[NSWorkspace.applicationUserInfoKey] as? NSRunningApplication
+            if app?.bundleIdentifier == CCSwift.bundleID { NSApp.terminate(nil) }
+        }
         place()
+        readAccounts()
     }
+
+    func applicationWillTerminate(_ note: Notification) {
+        tracker.makeRoomNow(0)
+    }
+
+    private var zh: Bool { (Locale.preferredLanguages.first ?? "").hasPrefix("zh") }
 
     // MARK: window
 
@@ -88,45 +116,87 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKScriptMessageHandler
         return image
     }
 
-    /// Sits the panel against Claude's window, on the chosen side; outside the window when the
-    /// screen has room, else just inside its edge. Hidden while another app is in front.
+    /// Sits the panel at the right of Claude's window, and has the window make room.
+    /// Where it cannot (full screen, no Accessibility, a small screen) the panel covers its edge.
+    /// Hidden while another app is in front.
     private func place() {
-        guard !hiddenByUser, let claude = tracker.claudeFrame(),
+        guard let claude = tracker.claudeFrame(), let screen = ClaudeWindowTracker.screen(of: claude),
               tracker.isClaudeFrontmost || NSApp.isActive || panel.isKeyWindow else {
             panel.orderOut(nil)
             return
         }
         let width = settings.collapsed ? Self.collapsedWidth : CGFloat(settings.width)
-        let screen = NSScreen.screens.first { $0.frame.intersects(claude) }?.visibleFrame ?? claude
-        var x: CGFloat
-        if settings.side == "left" {
-            x = claude.minX - width - Self.gap
-            if x < screen.minX { x = claude.minX }
-        } else {
-            x = claude.maxX + Self.gap
-            if x + width > screen.maxX { x = claude.maxX - width }
-        }
-        let frame = NSRect(x: x, y: claude.minY, width: width, height: claude.height)
+        let frame = WindowFit.panel(beside: claude, on: screen, width: width, gap: Self.gap)
         if panel.frame != frame { panel.setFrame(frame, display: true) }
         panel.orderFrontRegardless()
+        tracker.makeRoom(width + Self.gap)
     }
 
     // MARK: data to the page
 
     private func push() {
         guard pageReady else { return }
-        let (rows, error) = index.read()
-        let rowsJSON = (try? JSONEncoder().encode(rows)).map { String(decoding: $0, as: UTF8.self) } ?? "[]"
-        let settingsJSON = (try? JSONEncoder().encode(settings)).map { String(decoding: $0, as: UTF8.self) } ?? "{}"
-        let lang = (Locale.preferredLanguages.first ?? "en").hasPrefix("zh") ? "zh" : "en"
-        let errorJSON = error.map { "\"\($0)\"" } ?? "null"
-        let usage = PlanUsage.latest(org: index.currentFolder()?.lastPathComponent)
-        let usageJSON = usage.flatMap { try? JSONEncoder().encode($0) }.map { String(decoding: $0, as: UTF8.self) } ?? "null"
-        let js = """
-        window.ST && ST.update({rows: \(rowsJSON), error: \(errorJSON), config: \(store.readConfig()), usage: \(usageJSON), \
-        settings: \(settingsJSON), canFollow: \(tracker.canFollowLive), systemLang: "\(lang)", now: \(Date().timeIntervalSince1970 * 1000)})
-        """
-        web.evaluateJavaScript(js)
+        let before = attention
+        let rows = index.read(exclude: CCSwift.settings().exclude, signedIn: accounts?.signedIn, attention: &attention,
+                              claudeInFront: tracker.isClaudeFrontmost)
+        if attention != before { saveAttention() }
+        let lang = zh ? "zh" : "en"
+        web.evaluateJavaScript("""
+        window.ST && ST.update({rows: \(Self.json(rows ?? [])), error: \(rows == nil ? "\"NO_INDEX\"" : "null"), \
+        config: \(store.readConfig()), accounts: \(Self.json(accounts?.accounts ?? [])), switchingTo: \(Self.json([switchingTo]))[0], \
+        settings: \(Self.json(settings)), canFollow: \(tracker.canFollowLive), systemLang: "\(lang)", now: \(Date().timeIntervalSince1970 * 1000)})
+        """)
+    }
+
+    private static func json(_ value: some Encodable) -> String {
+        (try? JSONEncoder().encode(value)).map { String(decoding: $0, as: UTF8.self) } ?? "null"
+    }
+
+    private func saveAttention() {
+        guard let data = try? JSONEncoder().encode(attention) else { return }
+        try? FileManager.default.createDirectory(at: Places.state, withIntermediateDirectories: true)
+        try? data.write(to: Places.attention, options: .atomic)
+    }
+
+    // MARK: accounts
+
+    private func readAccounts() {
+        CCSwift.accounts { [weak self] found in
+            guard let self, let found else { return }
+            accounts = found
+            push()
+        }
+    }
+
+    /// Switching restarts Claude, so the person confirms it first.
+    private func switchAccount(_ id: String) {
+        guard switchingTo == nil, let account = accounts?.accounts.first(where: { $0.account == id }) else { return }
+        let running = index.facts.values.filter(\.running).count
+        let alert = NSAlert()
+        alert.messageText = zh ? "切换到 \(account.name)？" : "Switch to \(account.name)?"
+        alert.informativeText = zh
+            ? "Claude 会退出并用这个账号重新打开，会话会先同步过去。" + (running > 0 ? "现在有 \(running) 个会话正在跑，Claude 会先问你怎么处理。" : "")
+            : "Claude quits and opens again on this account, with your sessions synced first." + (running > 0 ? " \(running) sessions are running; Claude will ask about them." : "")
+        alert.addButton(withTitle: zh ? "切换" : "Switch")
+        alert.addButton(withTitle: zh ? "取消" : "Cancel")
+        NSApp.activate(ignoringOtherApps: true)
+        guard alert.runModal() == .alertFirstButtonReturn else { return }
+        switchingTo = id
+        push()
+        tracker.claudeApp?.activate()
+        CCSwift.switchTo(id) { [weak self] failure in
+            guard let self else { return }
+            switchingTo = nil
+            readAccounts()
+            push()
+            if let failure {
+                let alert = NSAlert()
+                alert.messageText = zh ? "没有切换成功" : "The switch did not go through"
+                alert.informativeText = failure
+                NSApp.activate(ignoringOtherApps: true)
+                alert.runModal()
+            }
+        }
     }
 
     func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
@@ -145,16 +215,29 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKScriptMessageHandler
             }
         case "saveConfig":
             if let config = body["config"] { store.writeConfig(config) }
-        case "setSide":
-            settings.side = (body["side"] as? String) == "left" ? "left" : "right"
-            settings.save(); place(); push()
         case "setCollapsed":
             settings.collapsed = body["value"] as? Bool ?? false
             settings.save(); place(); push()
         case "setWidth":
             if let w = body["width"] as? Double { settings.width = min(max(w, 260), 520); settings.save(); place() }
         case "refresh":
+            readAccounts()
             push()
+        case "handled":
+            let sessions = (body["ids"] as? [String] ?? []).compactMap { index.facts[$0] }
+            beforeHandled = attention.marks(of: sessions.map(\.id))
+            sessions.forEach { attention.markHandled($0) }
+            saveAttention()
+            push()
+        case "undoHandled":
+            if let marks = beforeHandled { attention.restore(marks) }
+            beforeHandled = nil
+            saveAttention()
+            push()
+        case "switchAccount":
+            if let id = body["id"] as? String { switchAccount(id) }
+        case "openCCSwift":
+            CCSwift.openApp()
         case "askAccessibility":
             tracker.askForAccessibility()
         case "copy":
@@ -203,6 +286,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKScriptMessageHandler
             item.target = self
             item.representedObject = [request, spec["id"] as? String ?? ""]
             item.state = (spec["checked"] as? Bool == true) ? .on : .off
+            item.isEnabled = spec["disabled"] as? Bool != true
             if let hex = spec["color"] as? String { item.image = Self.swatch(hex) }
             if spec["destructive"] as? Bool == true {
                 item.attributedTitle = NSAttributedString(string: item.title, attributes: [.foregroundColor: NSColor.systemRed])
@@ -257,29 +341,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKScriptMessageHandler
         let hex = String(format: "#%02x%02x%02x", Int(round(c.redComponent * 255)), Int(round(c.greenComponent * 255)), Int(round(c.blueComponent * 255)))
         web.evaluateJavaScript("window.ST && ST.colorDone(\(Self.jsString(colorRequest)), \(Self.jsString(hex)))")
     }
-
-    // MARK: menu bar
-
-    private func buildStatusItem() {
-        statusItem = NSStatusBar.system.statusItem(withLength: NSStatusItem.squareLength)
-        statusItem.button?.image = NSImage(systemSymbolName: "list.bullet.indent", accessibilityDescription: "Session Tree")
-        let menu = NSMenu()
-        menu.addItem(withTitle: zh ? "显示 / 隐藏面板" : "Show / Hide Panel", action: #selector(toggleShown), keyEquivalent: "")
-        menu.addItem(withTitle: zh ? "贴在左侧" : "Dock Left", action: #selector(dockLeft), keyEquivalent: "")
-        menu.addItem(withTitle: zh ? "贴在右侧" : "Dock Right", action: #selector(dockRight), keyEquivalent: "")
-        menu.addItem(.separator())
-        menu.addItem(withTitle: zh ? "允许跟随窗口移动（辅助功能）…" : "Follow Window Moves (Accessibility)…", action: #selector(askAX), keyEquivalent: "")
-        menu.addItem(.separator())
-        menu.addItem(withTitle: zh ? "退出 Session Tree" : "Quit Session Tree", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q")
-        for item in menu.items { item.target = item.action == #selector(NSApplication.terminate(_:)) ? NSApp : self }
-        statusItem.menu = menu
-    }
-
-    private var zh: Bool { (Locale.preferredLanguages.first ?? "").hasPrefix("zh") }
-    @objc private func toggleShown() { hiddenByUser.toggle(); if !hiddenByUser { NSRunningApplication(processIdentifier: tracker.claudeApp?.processIdentifier ?? 0)?.activate() }; place() }
-    @objc private func dockLeft() { settings.side = "left"; settings.save(); place(); push() }
-    @objc private func dockRight() { settings.side = "right"; settings.save(); place(); push() }
-    @objc private func askAX() { tracker.askForAccessibility() }
 }
 
 extension NSColor {
@@ -293,17 +354,13 @@ extension NSColor {
     }
 }
 
-// `SessionTree --dump-status` prints each session's status as the panel sees it, for checking
-// the status rules against Claude's own view.
-if CommandLine.arguments.contains("--dump-json") {
-    let rows = SessionIndex().read().rows
-    print(String(decoding: (try? JSONEncoder().encode(rows)) ?? Data(), as: UTF8.self))
-    exit(0)
-}
+// `--dump-status` prints each session's status as the panel would show it, for checking the rules
+// against Claude's own view. It keeps nothing.
 if CommandLine.arguments.contains("--dump-status") {
-    for row in SessionIndex().read().rows.sorted(by: { $0.lastActivityAt > $1.lastActivityAt }).prefix(40) {
-        print(row.id, row.status, row.title)
-    }
+    var attention = (try? Data(contentsOf: Places.attention)).flatMap { try? JSONDecoder().decode(Attention.self, from: $0) } ?? Attention()
+    let rows = SessionIndex(claudeData: Places.claudeData, transcripts: Places.transcripts)
+        .read(exclude: CCSwift.settings().exclude, signedIn: nil, attention: &attention, claudeInFront: false) ?? []
+    print(String(decoding: try JSONEncoder().encode(rows.sorted { $0.lastActivityAt > $1.lastActivityAt }), as: UTF8.self))
     exit(0)
 }
 

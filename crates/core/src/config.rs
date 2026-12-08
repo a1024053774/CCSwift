@@ -48,6 +48,8 @@ pub struct Config {
     /// Desktop switches set Claude's side browser to keep site sign-ins on disk, shared by every
     /// account ([`crate::desktop_prefs`]).
     pub keep_browser_sign_ins: bool,
+    /// Desktop app, macOS: the panel beside Claude's window (`sidebar/`), which reads this too.
+    pub side_panel: bool,
 }
 
 impl Default for Config {
@@ -68,6 +70,7 @@ impl Default for Config {
             check_updates: true,
             auto_update: true,
             keep_browser_sign_ins: false,
+            side_panel: false,
         }
     }
 }
