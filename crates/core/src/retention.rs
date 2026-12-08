@@ -259,7 +259,7 @@ fn claude_code_version(paths: &Paths) -> Option<([u32; 3], String)> {
         .max_by(|a, b| a.0.cmp(&b.0))
 }
 
-fn parse_version(s: &str) -> Option<[u32; 3]> {
+pub(crate) fn parse_version(s: &str) -> Option<[u32; 3]> {
     let mut parts = s.split('.').map(|p| p.parse::<u32>().ok());
     let v = [parts.next()??, parts.next()??, parts.next()??];
     parts.next().is_none().then_some(v)

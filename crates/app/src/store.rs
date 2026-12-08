@@ -10,6 +10,7 @@ use cc_same_core::desktop::{NotReady, Quitting, Watch};
 use cc_same_core::logins::{self, Refused};
 use cc_same_core::report::{self, Overview};
 use cc_same_core::retention::{self, Kept};
+use cc_same_core::side_panel;
 use cc_same_core::snapshot::{self, Manifest};
 use cc_same_core::{ActionKind, Ctx, apply, desktop, fsx, service, watch};
 use gpui_kit::{App, AppContext as _, Context, Entity, EventEmitter, Global};
@@ -87,6 +88,10 @@ pub struct Store {
     pub known_resets: KnownResets,
     pub usage_loading: bool,
     pub usage_error: Option<String>,
+    /// The panel beside Claude: folded or not, and its usage mod.
+    pub panel: side_panel::Status,
+    /// The usage mod is being installed or uninstalled.
+    pub changing_mod: bool,
     /// The app opens (hidden) at login.
     pub open_at_login: bool,
     /// When the background switch was last turned on: the agent gets a moment to start.
@@ -127,6 +132,8 @@ impl Store {
             cli_usage_revision: 0,
             usage_loading: false,
             usage_error: None,
+            panel: Default::default(),
+            changing_mod: false,
             open_at_login: false,
             switched_on_at: None,
             switching_to: None,
@@ -314,7 +321,7 @@ impl Store {
         let ctx = self.ctx.clone();
         let mut sizes = self.snapshot_sizes.clone();
         cx.spawn(async move |this, cx| {
-            let (overview, snapshots, sizes) = cx
+            let (overview, snapshots, sizes, panel) = cx
                 .background_executor()
                 .spawn(async move {
                     let snapshots = snapshot::list(&ctx);
@@ -324,7 +331,7 @@ impl Store {
                             crate::backups::directory_size(&ctx.paths.snapshots_dir().join(&s.id)).ok()
                         });
                     }
-                    (report::overview(&ctx), snapshots, sizes)
+                    (report::overview(&ctx), snapshots, sizes, side_panel::status(&ctx.paths))
                 })
                 .await;
             let _ = this.update(cx, |this, cx| {
@@ -338,6 +345,7 @@ impl Store {
                 this.overview = Some(Arc::new(overview));
                 this.snapshots = snapshots;
                 this.snapshot_sizes = sizes;
+                this.panel = panel;
                 this.renew_agent(cx);
                 // Claude was waiting on its sign-in page, and now someone signed in.
                 if this.busy.is_none()
@@ -441,6 +449,39 @@ impl Store {
                 if let Err(e) = result {
                     cx.emit(StoreEvent::Done(Err(format!("{e:#}"))));
                 }
+                cx.notify();
+            });
+        })
+        .detach();
+    }
+
+    /// Fold the panel beside Claude to its rail, or open it up.
+    pub fn set_panel_folded(&mut self, folded: bool, cx: &mut Context<Self>) {
+        match side_panel::set_folded(&self.ctx.paths, folded) {
+            Ok(()) => self.panel.folded = folded,
+            Err(e) => cx.emit(StoreEvent::Done(Err(format!("{e:#}")))),
+        }
+        cx.notify();
+    }
+
+    /// Install or uninstall the mod that reports plan usage with each answer.
+    pub fn set_usage_mod(&mut self, on: bool, cx: &mut Context<Self>) {
+        if self.changing_mod {
+            return;
+        }
+        self.changing_mod = true;
+        cx.notify();
+        let ctx = self.ctx.clone();
+        cx.spawn(async move |this, cx| {
+            let (result, panel) = cx
+                .background_executor()
+                .spawn(async move { (side_panel::set_usage_mod(&ctx.paths, on), side_panel::status(&ctx.paths)) })
+                .await;
+            let _ = this.update(cx, |this, cx| {
+                this.changing_mod = false;
+                this.panel = panel;
+                let said = t(if on { "panel.mod.added" } else { "panel.mod.removed" });
+                cx.emit(StoreEvent::Done(result.map(|()| said).map_err(|e| format!("{e:#}"))));
                 cx.notify();
             });
         })
@@ -772,6 +813,7 @@ fn fingerprint(ctx: &Ctx) -> u64 {
         paths.roster_file(),
         paths.live_usage(),
         paths.usage_history(),
+        paths.side_panel(),
     ];
     for p in files {
         if let Ok(md) = std::fs::metadata(&p) {

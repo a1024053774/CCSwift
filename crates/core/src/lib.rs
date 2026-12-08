@@ -35,6 +35,7 @@ pub mod report;
 pub mod retention;
 pub mod scan;
 pub mod service;
+pub mod side_panel;
 pub mod snapshot;
 pub mod usage;
 pub mod watch;

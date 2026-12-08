@@ -21,6 +21,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKScriptMessageHandler
     private let index = SessionIndex(claudeData: Places.claudeData, transcripts: Places.transcripts)
     private let store = TreeStore()
     private var settings = PanelSettings.load()
+    /// What was chosen in CCSwift.
+    private var chosen = CCSwift.settings()
     private var watcher: FolderWatcher?
     private var pageReady = false
     private var attention = (try? Data(contentsOf: Places.attention)).flatMap { try? JSONDecoder().decode(Attention.self, from: $0) } ?? Attention()
@@ -36,7 +38,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKScriptMessageHandler
     static let gap: CGFloat = 6
 
     func applicationDidFinishLaunching(_ note: Notification) {
-        guard CCSwift.settings().sidePanel else { return NSApp.terminate(nil) }
+        guard chosen.sidePanel else { return NSApp.terminate(nil) }
         buildPanel()
         tracker.onChange = { [weak self] in
             guard let self else { return }
@@ -50,8 +52,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKScriptMessageHandler
             Places.claudeData.appendingPathComponent("claude-code-sessions").path, Places.state.path,
             TreeStore.dir.path, Places.transcripts.path,
         ]) { [weak self] in
-            // Turned off in CCSwift's settings.
-            guard let self, CCSwift.settings().sidePanel else { return NSApp.terminate(nil) }
+            guard let self else { return }
+            followChoices()
             let usage = Self.modified(Places.liveUsage)
             if usage != usageRead { usageRead = usage; readAccounts() } else { push() }
         }
@@ -68,6 +70,15 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKScriptMessageHandler
     }
 
     private var zh: Bool { (Locale.preferredLanguages.first ?? "").hasPrefix("zh") }
+
+    /// Take up what changed in CCSwift: the panel turned off, folded, or behaving differently.
+    private func followChoices() {
+        let now = CCSwift.settings(), own = PanelSettings.load()
+        guard now.sidePanel else { return NSApp.terminate(nil) }
+        guard now != chosen || own != settings else { return }
+        (chosen, settings) = (now, own)
+        place()
+    }
 
     // MARK: window
 
@@ -122,18 +133,21 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKScriptMessageHandler
 
     /// Sits the panel at the right of Claude's window, and has the window make room.
     /// Where it cannot (full screen, no Accessibility, a small screen) the panel covers its edge.
-    /// Hidden while another app is in front.
+    /// While another app is in front it is hidden, or stays beside Claude's window, behind whatever
+    /// covers that.
     private func place() {
-        guard let claude = tracker.claudeFrame(), let screen = ClaudeWindowTracker.screen(of: claude),
-              tracker.isClaudeFrontmost || NSApp.isActive || panel.isKeyWindow else {
+        let inFront = tracker.isClaudeFrontmost || NSApp.isActive || panel.isKeyWindow
+        guard let (claude, window) = tracker.claudeWindow(), let screen = ClaudeWindowTracker.screen(of: claude),
+              inFront || !chosen.sidePanelHides else {
             panel.orderOut(nil)
             return
         }
         let width = settings.collapsed ? Self.collapsedWidth : CGFloat(settings.width.rounded())
         let frame = WindowFit.panel(beside: claude, on: screen, width: width, gap: Self.gap)
         if panel.frame != frame { panel.setFrame(frame, display: true) }
-        panel.orderFrontRegardless()
-        tracker.makeRoom(width + Self.gap)
+        panel.level = inFront ? .floating : .normal
+        if inFront { panel.orderFrontRegardless() } else { panel.order(.above, relativeTo: window) }
+        tracker.makeRoom(chosen.sidePanelMakesRoom ? width + Self.gap : 0)
     }
 
     // MARK: data to the page
@@ -141,7 +155,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKScriptMessageHandler
     private func push() {
         guard pageReady else { return }
         let before = attention
-        let rows = index.read(exclude: CCSwift.settings().exclude, signedIn: accounts?.signedIn, attention: &attention,
+        let rows = index.read(exclude: chosen.exclude, signedIn: accounts?.signedIn, attention: &attention,
                               claudeInFront: tracker.isClaudeFrontmost)
         if attention != before { saveAttention() }
         let lang = zh ? "zh" : "en"

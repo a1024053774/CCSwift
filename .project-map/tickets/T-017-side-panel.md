@@ -21,6 +21,7 @@ do not cover Claude's window; mark finished sessions as handled without archivin
 - [x] At full width, the real panel and Claude's window do not overlap
 - [x] A Desktop session's reading reaches its account; a terminal's does not
 - [x] Settings toggle opens and closes the bundled panel
+- [x] The window has a Side panel tab; the menu bar shows and folds the panel
 - [ ] Real account switch from the panel (user-run; Claude quits)
 
 ## Resolution
@@ -47,3 +48,13 @@ the account match). Two were left: a partly failed sync is already logged and sh
 a sync that fails outright refuses the switch with nothing changed, on purpose.
 
 A 5-hour reading older than half an hour now shows as "–" on the ring instead of a number.
+
+Side panel tab and menu bar items, run on the installed app (window frames read from the window server):
+another app in front with **Hide with Claude** off leaves the panel at the normal level right above
+Claude's window; folding narrows Claude to 1874; **Make room** off gives it 1920 back; turning the
+panel off quits it. The same from the menu bar. The usage switch uninstalled and reinstalled the mod
+in the real Claude Code settings. Adding it from the public repository with the Claude Code that
+Desktop ships was run in a temporary config folder. `side_panel.rs` has three tests.
+
+No switch has been run with the new build: Claude's log shows no restart since 22:45 on 2026-12-07,
+before it was installed. The user asked to publish; the release notes say it is unchecked.

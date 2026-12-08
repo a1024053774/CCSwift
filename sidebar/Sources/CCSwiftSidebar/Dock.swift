@@ -65,21 +65,25 @@ final class ClaudeWindowTracker {
         _ = AXIsProcessTrustedWithOptions([key: true] as CFDictionary)
     }
 
-    /// Claude's largest on-screen window, in Cocoa screen coordinates (origin bottom-left).
-    func claudeFrame() -> NSRect? {
+    /// Where Claude's largest on-screen window is, in Cocoa screen coordinates (origin bottom-left).
+    func claudeFrame() -> NSRect? { claudeWindow()?.frame }
+
+    /// The same, with the window's number.
+    func claudeWindow() -> (frame: NSRect, number: Int)? {
         guard let pid = claudeApp?.processIdentifier,
               let list = CGWindowListCopyWindowInfo([.optionOnScreenOnly, .excludeDesktopElements], kCGNullWindowID) as? [[String: Any]]
         else { return nil }
-        var best: CGRect?
+        var best: (rect: CGRect, number: Int)?
         for info in list {
             guard (info[kCGWindowOwnerPID as String] as? pid_t) == pid,
                   (info[kCGWindowLayer as String] as? Int) == 0,
                   let dict = info[kCGWindowBounds as String] as? NSDictionary,
                   let rect = CGRect(dictionaryRepresentation: dict),
+                  let number = info[kCGWindowNumber as String] as? Int,
                   rect.width >= 400, rect.height >= 300 else { continue }
-            if best == nil || rect.width * rect.height > best!.width * best!.height { best = rect }
+            if best == nil || rect.width * rect.height > best!.rect.width * best!.rect.height { best = (rect, number) }
         }
-        return best.map(Self.flipped)
+        return best.map { (Self.flipped($0.rect), $0.number) }
     }
 
     /// Listens to Claude's window moving and resizing, when Accessibility allows it.

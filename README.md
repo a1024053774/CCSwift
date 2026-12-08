@@ -33,7 +33,7 @@ Thanks to both projects.
 
 ### The side panel
 
-Turn it on in Settings › **Side panel next to Claude** (macOS 14 or later).
+Turn it on on the window's **Side panel** tab, or with **Show side panel** in the menu bar (macOS 14 or later).
 
 - **Groups → subgroups → projects → sessions**, with colours for groups and projects. Drag projects and sessions
   between groups, search, and click a session to open it in Claude. Right-click one to copy its
@@ -46,9 +46,12 @@ Turn it on in Settings › **Side panel next to Claude** (macOS 14 or later).
 - **It makes room.** Claude's window moves over or gets narrower so the panel does not cover it, and
   gets its size back when the panel folds or quits. That needs Accessibility (the panel asks). In
   full screen, on a small screen or without the permission, the panel sits over the window's right
-  edge; it folds to a strip of coloured tabs.
+  edge. It folds to a strip of coloured tabs, from the panel or from the menu bar.
+- **Hide with Claude** hides the panel while another app is in front. Turned off, the panel stays
+  beside Claude's window, behind whatever covers that.
 - **5-hour and weekly usage** as two rings. Claude Desktop may refresh its own figures only once a
-  day. To have them follow every answer, install the companion mod, then start a new session:
+  day. To have them follow every answer, turn on **Live usage** on the Side panel tab. It has Claude
+  Code install a small mod, the same as:
 
   ```bash
   claude plugin marketplace add a1024053774/CCSwift
@@ -66,7 +69,7 @@ native menus and drag and drop, or outlive an account switch.
 
 ### The window
 
-The 720×660 window has two tabs: **Desktop | CLI**, with usage in every account row.
+The 720×660 window has three tabs: **Desktop | CLI | Side panel**, with usage in every account row.
 
 - **Desktop**: local Code sessions stay identical across accounts; switching restarts Claude
   Desktop signed in to the other account, and syncs first once you have synced for the first time. Session sync has a manual action and an opt-in

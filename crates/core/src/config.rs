@@ -50,6 +50,10 @@ pub struct Config {
     pub keep_browser_sign_ins: bool,
     /// Desktop app, macOS: the panel beside Claude's window (`sidebar/`), which reads this too.
     pub side_panel: bool,
+    /// The panel is hidden while another app is in front; otherwise it stays beside Claude's window.
+    pub side_panel_hides: bool,
+    /// Claude's window moves over or gets narrower so that the panel covers none of it.
+    pub side_panel_makes_room: bool,
 }
 
 impl Default for Config {
@@ -71,6 +75,8 @@ impl Default for Config {
             auto_update: true,
             keep_browser_sign_ins: false,
             side_panel: false,
+            side_panel_hides: true,
+            side_panel_makes_room: true,
         }
     }
 }

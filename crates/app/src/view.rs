@@ -1,10 +1,11 @@
-//! Desktop and CLI tabs, inline usage, and the current-account and session-sync cards.
+//! Desktop, CLI and side panel tabs, inline usage, and the current-account and session-sync cards.
 
 use crate::i18n::{t, tf, tn};
 use crate::model::{self, Account, Busy, Login};
 use crate::settings;
 use crate::store::{Store, StoreEvent};
 use crate::theme;
+use cc_same_core::config::Config;
 use cc_same_core::desktop::Quitting;
 use cc_same_core::report::Warning;
 use cc_same_core::retention::Limit;
@@ -28,9 +29,13 @@ use std::rc::Rc;
 
 actions!(cc_same, [Refresh, SyncNow, OpenSettings, ShowTutorial]);
 
+const PANEL: usize = 2;
+
 pub struct UniApp {
     store: Entity<Store>,
+    /// 0 Desktop, 1 CLI, 2 the panel beside Claude ([`PANEL`]).
     page: usize,
+    has_panel: bool,
     tutorial: crate::tutorial::Tutorial,
     tutorial_bounds: Rc<std::cell::Cell<Option<gpui_kit::Bounds<gpui_kit::Pixels>>>>,
     search: Option<Entity<InputState>>,
@@ -76,6 +81,7 @@ impl UniApp {
             tutorial: crate::tutorial::Tutorial::new(store.read(cx).config().tutorial_done),
             store,
             page: 0,
+            has_panel: crate::panel::bundled().is_some(),
             search: Some(search),
             sort_usage: false,
             content_scroll: gpui_kit::ScrollHandle::new(),
@@ -92,6 +98,7 @@ impl UniApp {
             tutorial: crate::tutorial::Tutorial::default(),
             store,
             page: 0,
+            has_panel: cfg!(target_os = "macos"),
             search: None,
             sort_usage: false,
             content_scroll: gpui_kit::ScrollHandle::new(),
@@ -99,6 +106,11 @@ impl UniApp {
             focus: cx.focus_handle(),
             _subscriptions: Vec::new(),
         }
+    }
+
+    pub fn show_panel_page(&mut self, cx: &mut Context<Self>) {
+        self.page = PANEL;
+        cx.notify();
     }
 
     pub fn store(&self) -> &Entity<Store> {
@@ -597,60 +609,69 @@ impl UniApp {
             .justify_between()
             .child(self.coach(
                 0,
-                h_flex().p(px(3.)).gap(px(3.)).rounded(px(10.)).bg(cx.theme().muted).children((0..2).map(|index| {
-                    Button::new(if index == 0 { "desktop-tab" } else { "cli-tab" })
-                        .ghost()
-                        // Fixed, so the tabs do not jump when the search field comes and goes.
-                        .w(px(113.))
-                        .h(px(32.))
-                        .label(t(if index == 0 { "page.desktop" } else { "page.cli" }))
-                        .bg(if self.page == index {
-                            if cx.theme().is_dark() { theme::empty(cx) } else { cx.theme().background }
-                        } else {
-                            gpui_kit::transparent_black()
-                        })
-                        .text_color(if self.page == index {
-                            cx.theme().foreground
-                        } else {
-                            cx.theme().muted_foreground
-                        })
-                        .on_click(cx.listener(move |this, _, _, cx| {
-                            this.page = index;
-                            cx.notify();
-                        }))
-                })),
+                h_flex().p(px(3.)).gap(px(3.)).rounded(px(10.)).bg(cx.theme().muted).children(
+                    (0..if self.has_panel { 3 } else { 2 }).map(|index| {
+                        Button::new(["desktop-tab", "cli-tab", "panel-tab"][index])
+                            .ghost()
+                            // Fixed, so the tabs do not jump when the search field comes and goes.
+                            .w(px(100.))
+                            .h(px(32.))
+                            .label(t(["page.desktop", "page.cli", "page.panel"][index]))
+                            .bg(if self.page == index {
+                                if cx.theme().is_dark() { theme::empty(cx) } else { cx.theme().background }
+                            } else {
+                                gpui_kit::transparent_black()
+                            })
+                            .text_color(if self.page == index {
+                                cx.theme().foreground
+                            } else {
+                                cx.theme().muted_foreground
+                            })
+                            .on_click(cx.listener(move |this, _, _, cx| {
+                                this.page = index;
+                                cx.notify();
+                            }))
+                    }),
+                ),
                 cx,
             ))
-            .child(
-                h_flex()
-                    .gap_2()
-                    .when(count > 4, |el| {
-                        el.children(
-                            self.search
-                                .as_ref()
-                                .map(|input| div().w(px(120.)).child(Input::new(input).small().cleanable(true))),
-                        )
-                    })
-                    .child(Button::new("sort-usage").small().outline().label(t("ui.sort")).on_click(cx.listener(
-                        |this, _, _, cx| {
-                            this.sort_usage = true;
-                            cx.notify();
-                        },
-                    )))
-                    .child(self.coach(
-                        3,
-                        Button::new("add-account").small().primary().label(t("ui.add")).bg(theme::jelly()).on_click(
-                            cx.listener(|this, _, window, cx| {
-                                if this.page == 1 {
-                                    crate::cli_login::open(this.store.clone(), None, window, cx);
-                                } else {
-                                    this.confirm_sign_in(None, window, cx);
-                                }
-                            }),
+            .when(self.page != PANEL, |el| {
+                el.child(
+                    h_flex()
+                        .gap_2()
+                        .when(count > 4, |el| {
+                            el.children(
+                                self.search
+                                    .as_ref()
+                                    .map(|input| div().w(px(120.)).child(Input::new(input).small().cleanable(true))),
+                            )
+                        })
+                        .child(Button::new("sort-usage").small().outline().label(t("ui.sort")).on_click(cx.listener(
+                            |this, _, _, cx| {
+                                this.sort_usage = true;
+                                cx.notify();
+                            },
+                        )))
+                        .child(
+                            self.coach(
+                                3,
+                                Button::new("add-account")
+                                    .small()
+                                    .primary()
+                                    .label(t("ui.add"))
+                                    .bg(theme::jelly())
+                                    .on_click(cx.listener(|this, _, window, cx| {
+                                        if this.page == 1 {
+                                            crate::cli_login::open(this.store.clone(), None, window, cx);
+                                        } else {
+                                            this.confirm_sign_in(None, window, cx);
+                                        }
+                                    })),
+                                cx,
+                            ),
                         ),
-                        cx,
-                    )),
-            )
+                )
+            })
             .into_any_element()
     }
 
@@ -813,24 +834,12 @@ impl UniApp {
             Some(s) => tf("ui.backupLine", &[("when", &model::snapshot_when(&s.id)), ("n", &store.snapshots.len())]),
             None => t("ui.noBackups"),
         };
-        let line =
-            |icon, title, detail, action: AnyElement| {
-                h_flex()
-                    .h(px(50.))
-                    .px(px(16.)) // same inset as the current-account card above
-                    .gap_3()
-                    .child(Icon::new(icon).small().text_color(cx.theme().muted_foreground))
-                    .child(v_flex().flex_1().min_w_0().child(title).child(
-                        div().text_size(px(12.5)).text_color(cx.theme().muted_foreground).truncate().child(detail),
-                    ))
-                    .child(action)
-            };
         v_flex()
             .rounded(px(14.))
             .border_1()
             .border_color(cx.theme().border)
             .bg(cx.theme().group_box)
-            .child(line(
+            .child(card_line(
                 IconName::RefreshCw,
                 t("ui.sync"),
                 format!("{detail} · {}", store.mood().title()),
@@ -841,9 +850,10 @@ impl UniApp {
                     .disabled(disabled)
                     .on_click(cx.listener(|this, _, _, cx| this.sync_now(cx)))
                     .into_any_element(),
+                cx,
             ))
             .child(div().h(px(1.)).bg(cx.theme().border))
-            .child(line(
+            .child(card_line(
                 IconName::CircleCheck,
                 t("ui.auto"),
                 t(if on { "ui.autoOnText" } else { "ui.autoOff" }),
@@ -854,9 +864,10 @@ impl UniApp {
                         cx.listener(|this, on: &bool, _, cx| this.store.update(cx, |s, cx| s.set_background(*on, cx))),
                     )
                     .into_any_element(),
+                cx,
             ))
             .child(div().h(px(1.)).bg(cx.theme().border))
-            .child(line(
+            .child(card_line(
                 IconName::FolderOpen,
                 t("ui.backup"),
                 backup,
@@ -868,7 +879,138 @@ impl UniApp {
                         crate::backups::open(this.store.clone(), cx.entity(), window, cx)
                     }))
                     .into_any_element(),
+                cx,
             ))
+            .into_any_element()
+    }
+
+    /// A page of accounts, Desktop's or the CLI's.
+    fn render_accounts(&self, accounts: &[Account], cx: &mut Context<Self>) -> AnyElement {
+        v_flex()
+            .px(px(18.))
+            .py(px(14.))
+            .gap(px(12.))
+            .child(self.coach(1, self.render_current(accounts, cx), cx))
+            .when(self.page == 0, |el| {
+                let card = self.render_background(cx);
+                el.child(self.coach(4, card, cx))
+            })
+            .child({
+                let table = self.render_table(accounts, cx);
+                self.coach(2, table, cx)
+            })
+            .child(
+                h_flex()
+                    .justify_between()
+                    .text_size(px(12.))
+                    .text_color(cx.theme().muted_foreground)
+                    .child(t(if self.page == 0 { "ui.footDesk" } else { "ui.footCli" }))
+                    .child(div().text_color(theme::accent_text(cx)).child(t("ui.legend"))),
+            )
+            .when(self.page == 0, |el| el.children(self.render_notices(accounts, cx)))
+            .into_any_element()
+    }
+
+    /// The panel beside Claude: whether it shows, how it behaves, and its usage mod.
+    fn render_panel(&self, cx: &mut Context<Self>) -> AnyElement {
+        let store = self.store.read(cx);
+        let (cfg, panel, changing) = (store.config(), store.panel, store.changing_mod);
+        let on = cfg.side_panel;
+        let hero = h_flex()
+            .gap(px(14.))
+            .p(px(16.))
+            .rounded(px(16.))
+            .bg(theme::jelly())
+            .text_color(gpui_kit::white())
+            .border_1()
+            .border_color(gpui_kit::white().opacity(0.35))
+            .shadow(theme::jelly_shadow())
+            .child(
+                v_flex()
+                    .flex_1()
+                    .min_w_0()
+                    .child(div().text_size(px(23.)).truncate().child(t(match (on, panel.folded) {
+                        (false, _) => "panel.off",
+                        (true, false) => "panel.on",
+                        (true, true) => "panel.folded",
+                    })))
+                    .child(div().text_size(px(13.)).child(t("panel.about"))),
+            )
+            .child(
+                Button::new("panel-show")
+                    .h(px(30.))
+                    .small()
+                    .outline()
+                    .label(t(if on { "panel.turnOff" } else { "panel.turnOn" }))
+                    .bg(gpui_kit::white().opacity(0.18))
+                    .text_color(gpui_kit::white())
+                    .border_color(gpui_kit::white().opacity(0.55))
+                    .on_click(cx.listener(move |this, _, _, cx| {
+                        this.store.update(cx, |s, cx| s.update_config(cx, |c| c.side_panel = !on))
+                    })),
+            );
+        let rule = || div().h(px(1.)).bg(cx.theme().border);
+        let card = || v_flex().rounded(px(14.)).border_1().border_color(cx.theme().border).bg(cx.theme().group_box);
+        let toggle = |id, value, set: fn(&mut Config, bool)| settings::toggle(&self.store, id, value, on, set);
+        let behaviour = card()
+            .child(card_line(
+                IconName::PanelRightClose,
+                t("panel.fold"),
+                t("panel.fold.detail"),
+                Switch::new("panel-fold")
+                    .small()
+                    .checked(panel.folded)
+                    .disabled(!on)
+                    .on_click(cx.listener(|this, folded: &bool, _, cx| {
+                        this.store.update(cx, |s, cx| s.set_panel_folded(*folded, cx))
+                    }))
+                    .into_any_element(),
+                cx,
+            ))
+            .child(rule())
+            .child(card_line(
+                IconName::EyeOff,
+                t("panel.hides"),
+                t(if cfg.side_panel_hides { "panel.hides.on" } else { "panel.hides.off" }),
+                toggle("panel-hides", cfg.side_panel_hides, |c, on| c.side_panel_hides = on),
+                cx,
+            ))
+            .child(rule())
+            .child(card_line(
+                IconName::Maximize,
+                t("panel.room"),
+                t(if cfg.side_panel_makes_room { "panel.room.on" } else { "panel.room.off" }),
+                toggle("panel-room", cfg.side_panel_makes_room, |c, on| c.side_panel_makes_room = on),
+                cx,
+            ));
+        let usage_mod = card().child(card_line(
+            IconName::RefreshCw,
+            t("panel.mod"),
+            t(match (changing, panel.usage_mod) {
+                (true, _) => "panel.mod.changing",
+                (false, true) => "panel.mod.on",
+                (false, false) => "panel.mod.off",
+            }),
+            h_flex()
+                .gap_2()
+                .when(changing, |el| el.child(Spinner::new().small()))
+                .child(Switch::new("usage-mod").small().checked(panel.usage_mod).disabled(changing).on_click(
+                    cx.listener(|this, on: &bool, _, cx| this.store.update(cx, |s, cx| s.set_usage_mod(*on, cx))),
+                ))
+                .into_any_element(),
+            cx,
+        ));
+        let title = |key| div().px(px(16.)).text_size(px(12.5)).text_color(cx.theme().muted_foreground).child(t(key));
+        v_flex()
+            .px(px(18.))
+            .py(px(14.))
+            .gap(px(12.))
+            .child(hero)
+            .child(title("panel.behaviour"))
+            .child(behaviour)
+            .child(title("panel.plugin"))
+            .child(usage_mod)
+            .child(div().text_size(px(12.)).text_color(cx.theme().muted_foreground).child(t("panel.foot")))
             .into_any_element()
     }
 
@@ -1134,28 +1276,7 @@ impl Render for UniApp {
             }
         }
         self.tutorial_bounds.set(None);
-        let content = v_flex()
-            .px(px(18.))
-            .py(px(14.))
-            .gap(px(12.))
-            .child(self.coach(1, self.render_current(&accounts, cx), cx))
-            .when(self.page == 0, |el| {
-                let card = self.render_background(cx);
-                el.child(self.coach(4, card, cx))
-            })
-            .child({
-                let table = self.render_table(&accounts, cx);
-                self.coach(2, table, cx)
-            })
-            .child(
-                h_flex()
-                    .justify_between()
-                    .text_size(px(12.))
-                    .text_color(cx.theme().muted_foreground)
-                    .child(t(if self.page == 0 { "ui.footDesk" } else { "ui.footCli" }))
-                    .child(div().text_color(theme::accent_text(cx)).child(t("ui.legend"))),
-            )
-            .when(self.page == 0, |el| el.children(self.render_notices(&accounts, cx)));
+        let content = if self.page == PANEL { self.render_panel(cx) } else { self.render_accounts(&accounts, cx) };
         v_flex()
             .relative()
             .key_context("UniApp")
@@ -1217,6 +1338,24 @@ fn centered(note: Notification, window: &mut Window, cx: &mut App) -> Notificati
     let free = window.viewport_size().width - cx.theme().notification.width;
     Theme::global_mut(cx).notification.margins.left = (free / 2.).max(px(0.));
     note.placement(Anchor::BottomLeft)
+}
+
+/// One line of a card: what it is, how it stands, and its control.
+fn card_line(icon: IconName, title: String, detail: String, action: AnyElement, cx: &App) -> impl IntoElement {
+    let muted = cx.theme().muted_foreground;
+    h_flex()
+        .h(px(50.))
+        .px(px(16.)) // same inset as the current-account card above
+        .gap_3()
+        .child(Icon::new(icon).small().text_color(muted))
+        .child(
+            v_flex()
+                .flex_1()
+                .min_w_0()
+                .child(title)
+                .child(div().text_size(px(12.5)).text_color(muted).truncate().child(detail)),
+        )
+        .child(action)
 }
 
 fn dot(color: Hsla) -> impl IntoElement {

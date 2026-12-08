@@ -40,21 +40,26 @@ final class TreeStore {
     }
 }
 
-/// The panel's own settings: whether it is folded, its width.
-struct PanelSettings: Codable {
+/// The panel's own settings: whether it is folded (CCSwift's menu changes that too), its width.
+struct PanelSettings: Codable, Equatable {
     var collapsed: Bool = false
     var width: Double = 320
 
-    static let url = FileManager.default.homeDirectoryForCurrentUser
-        .appendingPathComponent("Library/Application Support/SessionTree/settings.json")
+    init() {}
+
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        collapsed = try c.decodeIfPresent(Bool.self, forKey: .collapsed) ?? false
+        width = try c.decodeIfPresent(Double.self, forKey: .width) ?? 320
+    }
 
     static func load() -> PanelSettings {
-        (try? Data(contentsOf: url)).flatMap { try? JSONDecoder().decode(PanelSettings.self, from: $0) } ?? PanelSettings()
+        (try? Data(contentsOf: Places.panel)).flatMap { try? JSONDecoder().decode(PanelSettings.self, from: $0) } ?? PanelSettings()
     }
 
     func save() {
-        try? FileManager.default.createDirectory(at: Self.url.deletingLastPathComponent(), withIntermediateDirectories: true)
-        if let data = try? JSONEncoder().encode(self) { try? data.write(to: Self.url, options: .atomic) }
+        try? FileManager.default.createDirectory(at: Places.state, withIntermediateDirectories: true)
+        if let data = try? JSONEncoder().encode(self) { try? data.write(to: Places.panel, options: .atomic) }
     }
 }
 

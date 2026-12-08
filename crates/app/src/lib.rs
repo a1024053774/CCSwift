@@ -221,6 +221,8 @@ fn on_tray(command: Command, cx: &mut App) {
             let on = store.read(cx).background_on();
             store.update(cx, |s, cx| s.set_background(!on, cx));
         }
+        Command::TogglePanel => store.update(cx, |s, cx| s.update_config(cx, |c| c.side_panel = !c.side_panel)),
+        Command::FoldPanel => store.update(cx, |s, cx| s.set_panel_folded(!s.panel.folded, cx)),
         Command::Settings => {
             show_window(cx);
             for handle in cx.windows() {

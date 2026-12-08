@@ -50,6 +50,8 @@ mod mac {
     #[derive(Clone, Copy)]
     enum Overlay {
         None,
+        /// The side panel's page, with the panel on and its usage mod installed.
+        Panel,
         Settings,
         ConfirmRestore,
         /// About to restart Claude to sign in to another account.
@@ -132,6 +134,12 @@ mod mac {
             scene("single-light", Light, single),
             scene("loading-light", Light, |_| None),
             Scene { overlay: Overlay::Settings, ..scene("settings-light", Light, quit) },
+            Scene { language: "zh-CN", ..scene("zh-CN-in-sync-light", Light, in_sync) },
+            Scene { language: "zh-CN", ..scene("zh-CN-in-sync-dark", Dark, in_sync) },
+            Scene { overlay: Overlay::Panel, ..scene("side-panel-light", Light, in_sync) },
+            Scene { overlay: Overlay::Panel, ..scene("side-panel-dark", Dark, in_sync) },
+            Scene { overlay: Overlay::Panel, language: "zh-CN", ..scene("zh-CN-side-panel-light", Light, in_sync) },
+            Scene { overlay: Overlay::Panel, language: "zh-CN", ..scene("zh-CN-side-panel-dark", Dark, in_sync) },
             Scene { overlay: Overlay::Settings, ..scene("settings-dark", Dark, in_sync) },
             Scene { overlay: Overlay::ConfirmRestore, ..scene("confirm-dark", Dark, quit) },
             Scene { language: "zh-CN", ..scene("zh-CN-restart-light", Light, restart) },
@@ -293,6 +301,14 @@ mod mac {
         cx.update_window(window.into(), |_, window, cx| {
             view.update(cx, |this, cx| match overlay {
                 Overlay::None => {}
+                Overlay::Panel => {
+                    this.store().update(cx, |s, _| {
+                        let cfg = cc_same_core::Config { side_panel: true, ..s.config() };
+                        s.ctx.set_config(cfg);
+                        s.panel.usage_mod = true;
+                    });
+                    this.show_panel_page(cx)
+                }
                 Overlay::Settings => this.open_settings(window, cx),
                 Overlay::ConfirmRestore => {
                     let snapshot = sample_snapshots().remove(0);

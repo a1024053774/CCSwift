@@ -13,6 +13,10 @@ pub enum Command {
     Open,
     SyncNow,
     ToggleBackground,
+    /// Show or hide the panel beside Claude.
+    TogglePanel,
+    /// Fold the panel to its rail, or open it up.
+    FoldPanel,
     Settings,
     /// Switch Claude to this account.
     SwitchTo(String),
@@ -47,6 +51,10 @@ pub struct Status {
     pub attention: bool,
     pub sync_now: String,
     pub background_label: String,
+    /// The panel beside Claude, where the app has one: whether it is on, and folded.
+    pub panel: Option<(bool, bool)>,
+    pub panel_label: String,
+    pub fold_label: String,
     pub open: String,
     pub settings: String,
     /// Switching accounts is available on this system.
@@ -86,6 +94,9 @@ impl Status {
             attention: mood.needs_attention(),
             sync_now: t("action.sync_now"),
             background_label: t("background.title"),
+            panel: crate::panel::bundled().map(|_| (store.config().side_panel, store.panel.folded)),
+            panel_label: t("panel.show"),
+            fold_label: t("panel.fold"),
             open: t("app.open"),
             settings: t("app.settings"),
             // Decided by the system, not by the overview: the menu is built at launch, before the
@@ -187,6 +198,8 @@ mod platform {
         detail: MenuItem,
         sync: MenuItem,
         background: CheckMenuItem,
+        /// Show and fold the panel beside Claude.
+        panel: [CheckMenuItem; 2],
         open: MenuItem,
         settings: MenuItem,
         quit: MenuItem,
@@ -251,6 +264,11 @@ mod platform {
             let sync = MenuItem::new(&status.sync_now, status.can_sync, None);
             let background =
                 CheckMenuItem::new(&status.background_label, status.background_enabled, status.background, None);
+            let (shown, folded) = status.panel.unwrap_or_default();
+            let panel = [
+                CheckMenuItem::new(&status.panel_label, true, shown, None),
+                CheckMenuItem::new(&status.fold_label, shown, folded, None),
+            ];
             let open = MenuItem::new(&status.open, true, None);
             let settings = MenuItem::new(&status.settings, true, None);
             let quit = MenuItem::new(&status.quit, true, None);
@@ -269,6 +287,9 @@ mod platform {
                 menu.append(accounts)?;
             }
             menu.append(&cli)?;
+            if status.panel.is_some() {
+                menu.append_items(&[&PredefinedMenuItem::separator(), &panel[0], &panel[1]])?;
+            }
             menu.append_items(&[
                 &PredefinedMenuItem::separator(),
                 &open,
@@ -289,6 +310,8 @@ mod platform {
             let commands: Vec<(MenuId, Command)> = vec![
                 (sync.id().clone(), Command::SyncNow),
                 (background.id().clone(), Command::ToggleBackground),
+                (panel[0].id().clone(), Command::TogglePanel),
+                (panel[1].id().clone(), Command::FoldPanel),
                 (open.id().clone(), Command::Open),
                 (settings.id().clone(), Command::Settings),
                 (quit.id().clone(), Command::Quit),
@@ -335,6 +358,7 @@ mod platform {
                 detail,
                 sync,
                 background,
+                panel,
                 open,
                 settings,
                 quit,
@@ -359,6 +383,12 @@ mod platform {
             self.background.set_text(&status.background_label);
             self.background.set_enabled(status.background_enabled);
             self.background.set_checked(status.background);
+            let (shown, folded) = status.panel.unwrap_or_default();
+            self.panel[0].set_text(&status.panel_label);
+            self.panel[0].set_checked(shown);
+            self.panel[1].set_text(&status.fold_label);
+            self.panel[1].set_enabled(shown);
+            self.panel[1].set_checked(folded);
             self.open.set_text(&status.open);
             self.settings.set_text(&status.settings);
             self.quit.set_text(&status.quit);

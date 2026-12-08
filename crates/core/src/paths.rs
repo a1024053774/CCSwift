@@ -134,6 +134,11 @@ impl Paths {
     pub fn live_usage(&self) -> PathBuf {
         self.state_dir.join("live-usage.json")
     }
+
+    /// What the panel beside Claude keeps for itself: its width, and whether it is folded.
+    pub fn side_panel(&self) -> PathBuf {
+        self.state_dir.join("sidebar.json")
+    }
 }
 
 /// Claude Code's system directory for managed settings.

@@ -7,7 +7,7 @@ Settings › Updates.
 
 ### New
 
-- **Side panel next to Claude** (macOS 14 or later, Settings, off by default). Your Code sessions
+- **Side panel next to Claude** (macOS 14 or later, off by default, on its own tab in the window). Your Code sessions
   in groups, subgroups and projects with colours, at the right of Claude's window. On top: what
   needs you and what is running. Claude's window moves over or gets narrower to make room, and
   gets its size back when the panel folds or quits. Following and resizing the window needs
@@ -16,7 +16,9 @@ Settings › Updates.
 - **Mark a session as handled**, or all of them, without archiving it. It comes back when it asks
   something new. The mark belongs to no account, so it holds after a switch.
 - **Plan usage that keeps up.** Claude Desktop may check its usage only once a day. A small Claude
-  Code mod, installed separately, passes on the figures that come with each answer.
+  Code mod, installed with one switch, passes on the figures that come with each answer.
+- **The panel's switches**: show and fold it from the menu bar or its tab, keep it visible beside
+  Claude while another app is in front, and let Claude's window keep its width.
 
 ### Fixed
 

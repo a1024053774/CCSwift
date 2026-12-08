@@ -12,6 +12,8 @@ enum Places {
     static let transcripts = home.appendingPathComponent(".claude/projects")
     /// The newest plan usage a session reported (mods/ccswift-usage).
     static let liveUsage = state.appendingPathComponent("live-usage.json")
+    /// The panel's width and whether it is folded; CCSwift folds it too.
+    static let panel = state.appendingPathComponent("sidebar.json")
     static let attention = state.appendingPathComponent("sidebar-seen.json")
 }
 
@@ -23,14 +25,20 @@ enum CCSwift {
     private static let helper = Bundle.main.bundleURL.deletingLastPathComponent().appendingPathComponent("cc-same")
     private static let app = Bundle.main.bundleURL.deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
 
-    struct Settings: Decodable {
+    struct Settings: Decodable, Equatable {
         var sidePanel = false
+        /// Hidden while another app is in front; otherwise the panel stays beside Claude's window.
+        var sidePanelHides = true
+        /// Claude's window makes room for the panel.
+        var sidePanelMakesRoom = true
         var exclude: [String] = []
-        enum CodingKeys: CodingKey { case sidePanel, exclude }
+        enum CodingKeys: CodingKey { case sidePanel, sidePanelHides, sidePanelMakesRoom, exclude }
         init() {}
         init(from decoder: Decoder) throws {
             let c = try decoder.container(keyedBy: CodingKeys.self)
             sidePanel = try c.decodeIfPresent(Bool.self, forKey: .sidePanel) ?? false
+            sidePanelHides = try c.decodeIfPresent(Bool.self, forKey: .sidePanelHides) ?? true
+            sidePanelMakesRoom = try c.decodeIfPresent(Bool.self, forKey: .sidePanelMakesRoom) ?? true
             exclude = try c.decodeIfPresent([String].self, forKey: .exclude) ?? []
         }
     }

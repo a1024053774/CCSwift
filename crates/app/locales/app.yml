@@ -8,6 +8,9 @@ _version: 2
 "page.cli":
   en: "CLI"
   zh-CN: "CLI"
+"page.panel":
+  en: "Side panel"
+  zh-CN: "侧边栏"
 "cli.loading":
   en: "Reading CLI accounts…"
   zh-CN: "正在读取 CLI 账号…"
@@ -899,28 +902,6 @@ _version: 2
   es: "Si no, solo mientras esta ventana esté abierta."
   pt-BR: "Senão, só enquanto esta janela estiver aberta."
   ru: "Иначе — только пока это окно открыто."
-"settings.panel":
-  en: "Side panel next to Claude"
-  zh-CN: "Claude 旁边的侧栏"
-  zh-TW: "Claude 旁邊的側欄"
-  ja: "Claude の横のサイドパネル"
-  ko: "Claude 옆 사이드 패널"
-  fr: "Panneau à côté de Claude"
-  de: "Seitenleiste neben Claude"
-  es: "Panel junto a Claude"
-  pt-BR: "Painel ao lado do Claude"
-  ru: "Панель рядом с Claude"
-"settings.panel.detail":
-  en: "Your sessions in groups, at the right of Claude's window: what needs you, what is running, and switching accounts."
-  zh-CN: "会话按分组贴在 Claude 窗口右边：哪些需要你、哪些正在跑，也能直接切换账号。"
-  zh-TW: "工作階段依群組貼在 Claude 視窗右邊：哪些需要你、哪些正在執行，也能直接切換帳號。"
-  ja: "Claude のウインドウの右側に、セッションをグループごとに表示します。対応が必要なもの、実行中のもの、アカウントの切り替えも。"
-  ko: "Claude 창 오른쪽에 세션을 그룹별로 보여 줍니다. 확인이 필요한 세션, 실행 중인 세션, 계정 전환까지."
-  fr: "Vos sessions par groupes, à droite de la fenêtre de Claude : ce qui vous attend, ce qui tourne, et le changement de compte."
-  de: "Deine Sitzungen in Gruppen, rechts neben dem Claude-Fenster: was auf dich wartet, was läuft, und der Kontowechsel."
-  es: "Tus sesiones por grupos, a la derecha de la ventana de Claude: lo que te espera, lo que está en marcha y el cambio de cuenta."
-  pt-BR: "Suas sessões em grupos, à direita da janela do Claude: o que espera por você, o que está rodando e a troca de conta."
-  ru: "Сессии по группам справа от окна Claude: что ждёт вас, что выполняется, и переключение аккаунтов."
 "settings.login":
   en: "Open at login"
   zh-CN: "登录时打开"
@@ -2791,3 +2772,99 @@ _version: 2
 "tutorial.body4":
   en: "Sync now copies sessions across Desktop accounts. Background sync stays off until you turn it on. Backups lets you save and restore snapshots."
   zh-CN: "“立即同步”在桌面端账号间复制会话。后台同步默认关闭，直到你主动开启。“备份”可保存和恢复快照。"
+
+"panel.show":
+  en: "Show side panel"
+  zh-CN: "显示侧边栏"
+
+"panel.fold":
+  en: "Fold side panel"
+  zh-CN: "收起侧边栏"
+
+"panel.fold.detail":
+  en: "A narrow strip with your group tabs, usage and accounts"
+  zh-CN: "收成一条窄栏，只留分组标签、额度和账号"
+
+"panel.on":
+  en: "Beside Claude"
+  zh-CN: "已打开，贴在 Claude 右边"
+
+"panel.folded":
+  en: "Folded beside Claude"
+  zh-CN: "已收起，贴在 Claude 右边"
+
+"panel.off":
+  en: "Side panel is off"
+  zh-CN: "侧边栏已关闭"
+
+"panel.about":
+  en: "Sessions in groups: what needs you, what is running, account switching"
+  zh-CN: "会话按分组排好：哪些需要你、哪些正在跑，也能切换账号"
+
+"panel.turnOn":
+  en: "Turn on"
+  zh-CN: "打开"
+
+"panel.turnOff":
+  en: "Turn off"
+  zh-CN: "关闭"
+
+"panel.behaviour":
+  en: "Behaviour"
+  zh-CN: "显示方式"
+
+"panel.hides":
+  en: "Hide with Claude"
+  zh-CN: "随 Claude 隐藏"
+
+"panel.hides.on":
+  en: "Hidden while another app is in front"
+  zh-CN: "切到别的应用时，侧边栏一起隐藏"
+
+"panel.hides.off":
+  en: "Stays beside Claude's window while another app is in front"
+  zh-CN: "切到别的应用时，侧边栏留在 Claude 窗口旁边"
+
+"panel.room":
+  en: "Make room in Claude's window"
+  zh-CN: "让 Claude 窗口腾出位置"
+
+"panel.room.on":
+  en: "Claude's window gets narrower, so nothing is covered"
+  zh-CN: "Claude 窗口会变窄一些，内容不会被挡住"
+
+"panel.room.off":
+  en: "The panel sits over the right edge when there is no space"
+  zh-CN: "旁边没有空位时，侧边栏会盖住窗口右边缘"
+
+"panel.plugin":
+  en: "Claude Code plugin"
+  zh-CN: "Claude Code 插件"
+
+"panel.mod":
+  en: "Live usage (ccswift-usage)"
+  zh-CN: "实时额度（ccswift-usage）"
+
+"panel.mod.on":
+  en: "Installed: usage updates with each answer"
+  zh-CN: "已安装，每次回复后更新额度"
+
+"panel.mod.off":
+  en: "Not installed: usage waits for Claude's own checks"
+  zh-CN: "未安装，额度要等 Claude 自己刷新"
+
+"panel.mod.changing":
+  en: "Asking Claude Code…"
+  zh-CN: "正在让 Claude Code 处理…"
+
+"panel.mod.added":
+  en: "Installed. If an open session does not update the usage, open it again."
+  zh-CN: "已安装。已经开着的会话如果没更新额度，重新打开就好。"
+
+"panel.mod.removed":
+  en: "Uninstalled."
+  zh-CN: "已卸载。"
+
+"panel.foot":
+  en: "Claude's own app is never changed · the plugin is installed by Claude Code itself"
+  zh-CN: "不修改 Claude 客户端 · 插件由 Claude Code 自己安装"
