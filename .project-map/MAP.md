@@ -32,5 +32,5 @@ CCSwift, one macOS app (this fork of CC Same), switches **Desktop** accounts (ex
 
 | Doc | Covers | Verified |
 | --- | --- | --- |
-| [README.md](../README.md) | `crates/app/src/**`, `sidebar/Sources/**`, `mods/**`, `crates/core/src/cli_accounts*.rs`, `crates/core/src/cli_usage.rs` | 11730a9 |
-| [CONTEXT.md](../CONTEXT.md) | `crates/core/src/**` | 11730a9 |
+| [README.md](../README.md) | `crates/app/src/**`, `sidebar/Sources/**`, `mods/**`, `crates/core/src/cli_accounts*.rs`, `crates/core/src/cli_usage.rs` | 5fd12bc |
+| [CONTEXT.md](../CONTEXT.md) | `crates/core/src/**` | 5fd12bc |
