@@ -1,0 +1,588 @@
+<!doctype html>
+<html lang="zh-Hans">
+<head>
+<meta charset="utf-8">
+<meta name="color-scheme" content="light dark">
+<title>Session Tree</title>
+<style>
+/* The panel is the product page's demo made real: Claude's warm canvas, folders as colour
+   zones (a tint of the folder's colour behind everything filed in it), two status lamps,
+   dates in mono. Light and dark follow the system. */
+:root {
+  color-scheme: light dark;
+  --bg: light-dark(#f7f3ec, #1a1612);
+  --bg-2: light-dark(#efe8dc, #221d18);
+  --ink: light-dark(#1c1712, #f3ede3);
+  --sub: light-dark(#6c6457, #a59a8b);
+  --faint: light-dark(#a49b8d, #6d6457);
+  --line: light-dark(#e0d7c8, #322b24);
+  --hover: light-dark(rgb(28 23 18 / .06), rgb(243 237 227 / .07));
+  --menu: light-dark(#fffcf6, #2a241e);
+  --run: #22c55e;
+  --wait: #f97316;
+  --f: -apple-system, "PingFang SC", "Helvetica Neue", system-ui, sans-serif;
+  --mono: ui-monospace, "SF Mono", Menlo, monospace;
+  --ease: cubic-bezier(.23, 1, .32, 1);
+}
+* { box-sizing: border-box; }
+html, body { margin: 0; height: 100%; background: transparent; }
+body {
+  font: 13px/1.45 var(--f); color: var(--ink); -webkit-font-smoothing: antialiased;
+  user-select: none; -webkit-user-select: none; overflow: hidden;
+}
+button { font: inherit; color: inherit; background: none; border: 0; padding: 0; cursor: pointer; }
+:focus-visible { outline: 2px solid var(--wait); outline-offset: 1px; border-radius: 6px; }
+.shell {
+  position: absolute; inset: 0; display: flex; flex-direction: column;
+  background: var(--bg); border: 1px solid var(--line); border-radius: 14px; overflow: hidden;
+}
+
+/* ---------- header ---------- */
+.head { display: flex; align-items: center; gap: 4px; padding: 10px 10px 6px 14px; }
+.head h1 { margin: 0; flex: 1; font-size: 13px; font-weight: 650; letter-spacing: -.01em; display: flex; align-items: center; gap: 8px; }
+.logo { width: 16px; height: 16px; flex: none; }
+.ib { width: 26px; height: 26px; border-radius: 7px; display: grid; place-items: center; color: var(--sub); }
+.ib:hover { background: var(--hover); color: var(--ink); }
+.ib svg { width: 15px; height: 15px; }
+.ib.spin svg { animation: spin .6s var(--ease); }
+@keyframes spin { to { rotate: 360deg; } }
+
+.bar { padding: 2px 10px 8px; display: grid; gap: 8px; }
+.chips { display: flex; gap: 4px; }
+.chip {
+  flex: 1; display: inline-flex; align-items: center; justify-content: center; gap: 5px;
+  height: 26px; border-radius: 8px; font-size: 12px; color: var(--sub); background: var(--bg-2);
+}
+.chip:hover { color: var(--ink); }
+.chip[aria-pressed="true"] { background: var(--ink); color: var(--bg); }
+.chip .n { font: 11px var(--mono); opacity: .8; }
+.search {
+  width: 100%; height: 28px; border-radius: 8px; border: 1px solid var(--line); background: var(--bg-2);
+  color: var(--ink); font: inherit; padding: 0 10px; outline: none;
+  user-select: text; -webkit-user-select: text;
+}
+.search:focus { border-color: var(--faint); }
+
+.note {
+  margin: 0 10px 8px; padding: 8px 10px; border-radius: 9px; background: var(--bg-2); color: var(--sub);
+  font-size: 12px; display: flex; gap: 8px; align-items: center;
+}
+.note button { color: var(--ink); text-decoration: underline; text-underline-offset: 2px; flex: none; }
+
+/* ---------- tree ---------- */
+.tree { flex: 1; overflow-y: auto; padding: 2px 8px 10px; scrollbar-width: thin; }
+.zone {
+  --tint: color-mix(in oklab, var(--c) 11%, var(--bg));
+  background: var(--tint); border-radius: 12px; padding: 4px; margin-bottom: 6px;
+  border: 1.5px solid transparent; transition: border-color .15s, background-color .15s;
+}
+.zone.sub { --tint: color-mix(in oklab, var(--c) 9%, transparent); margin: 2px 0 4px 6px; border-radius: 10px; }
+.zone.drop { border-color: var(--c); background: color-mix(in oklab, var(--c) 20%, var(--bg)); }
+.row {
+  display: flex; align-items: center; gap: 7px; width: 100%; min-height: 28px;
+  padding: 3px 6px; border-radius: 8px; text-align: left;
+}
+.row:hover { background: var(--hover); }
+.caret { width: 12px; height: 12px; flex: none; color: var(--c); transition: rotate .18s var(--ease); }
+.closed > .row .caret, .closed > .phead .caret { rotate: -90deg; }
+.sq { width: 9px; height: 9px; border-radius: 3px; background: var(--c); flex: none; }
+.fname { font-weight: 650; flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.zone.sub > .row .fname { font-weight: 600; }
+.count { font: 11px var(--mono); color: var(--faint); }
+.mini { font: 11px var(--mono); display: inline-flex; align-items: center; gap: 2px; }
+.mini.run { color: var(--run); } .mini.wait { color: var(--wait); }
+.kids { display: block; }
+.closed > .kids { display: none; }
+
+.proj { margin: 1px 0; }
+.proj .row.phead { padding-left: 12px; }
+.pbar { width: 3px; height: 14px; border-radius: 2px; background: var(--pc); flex: none; }
+.pname { font-weight: 550; flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.proj.dragging { opacity: .45; }
+
+.s { padding-left: 30px; gap: 8px; cursor: default; }
+.s .t { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--ink); }
+.s.yours .t { font-weight: 600; }
+.s.idle .t { color: color-mix(in oklab, var(--ink) 78%, var(--bg)); }
+.s time { font: 11px var(--mono); color: var(--faint); flex: none; font-variant-numeric: tabular-nums; }
+.dot { width: 7px; height: 7px; border-radius: 50%; flex: none; }
+.dot.running { background: var(--run); box-shadow: 0 0 0 3px color-mix(in oklab, var(--run) 25%, transparent); }
+.dot.yours { background: var(--wait); }
+.dot.idle { border: 1.5px solid var(--faint); }
+@media (prefers-reduced-motion: no-preference) {
+  .dot.running { animation: breathe 1.8s ease-in-out infinite; }
+}
+@keyframes breathe { 50% { box-shadow: 0 0 0 5px color-mix(in oklab, var(--run) 0%, transparent); } }
+.more { padding-left: 30px; color: var(--sub); font-size: 12px; }
+
+.addtop { margin: 4px 2px 0; width: calc(100% - 4px); justify-content: center; color: var(--sub); border: 1.5px dashed var(--line); }
+.addtop:hover { color: var(--ink); border-color: var(--faint); }
+.empty { color: var(--sub); text-align: center; padding: 30px 16px; font-size: 12px; }
+.rename {
+  flex: 1; min-width: 0; height: 22px; border-radius: 6px; border: 1px solid var(--faint); background: var(--bg);
+  color: var(--ink); font: inherit; font-weight: 600; padding: 0 6px; outline: none;
+  user-select: text; -webkit-user-select: text;
+}
+
+/* ---------- menus ---------- */
+.menu {
+  position: fixed; z-index: 10; min-width: 176px; padding: 5px; border-radius: 11px;
+  background: var(--menu); border: 1px solid var(--line);
+  box-shadow: 0 14px 34px -12px rgb(0 0 0 / .4);
+}
+@media (prefers-reduced-motion: no-preference) {
+  .menu { animation: pop .14s var(--ease); transform-origin: top left; }
+}
+@keyframes pop { from { opacity: 0; scale: .96; } }
+.mi { display: flex; align-items: center; gap: 8px; width: 100%; padding: 6px 9px; border-radius: 7px; text-align: left; }
+.mi:hover, .mi:focus-visible { background: var(--hover); outline: none; }
+.mi.danger { color: #e5484d; }
+.mi .k { margin-left: auto; color: var(--faint); font-size: 11px; }
+.msep { height: 1px; background: var(--line); margin: 4px 6px; }
+.mlabel { padding: 5px 9px 3px; font-size: 11px; color: var(--faint); }
+.swatches { display: grid; grid-template-columns: repeat(5, 1fr); gap: 6px; padding: 6px 8px 8px; }
+.sw { width: 24px; height: 24px; border-radius: 50%; background: var(--c); justify-self: center; border: 2px solid transparent; }
+.sw[aria-pressed="true"] { border-color: var(--ink); box-shadow: inset 0 0 0 2px var(--menu); }
+.custom { display: flex; gap: 6px; align-items: center; padding: 0 8px 6px; }
+.custom input[type=color] { width: 28px; height: 24px; border: 0; padding: 0; background: none; }
+.custom input[type=text] {
+  flex: 1; height: 24px; border: 1px solid var(--line); border-radius: 6px; background: var(--bg); color: var(--ink);
+  font: 12px var(--mono); padding: 0 6px; user-select: text; -webkit-user-select: text;
+}
+
+/* ---------- folded strip ---------- */
+.strip { position: absolute; inset: 0; display: none; flex-direction: column; align-items: center; gap: 8px; padding: 10px 0;
+  background: var(--bg); border: 1px solid var(--line); border-radius: 12px; }
+body.folded .shell { display: none; }
+body.folded .strip { display: flex; }
+.strip .lamp { width: 10px; height: 10px; border-radius: 50%; background: var(--c); }
+.strip .w { font: 10px var(--mono); color: var(--wait); }
+.grip { position: absolute; top: 0; bottom: 0; width: 6px; cursor: ew-resize; z-index: 5; }
+.grip.left { left: 0; } .grip.right { right: 0; }
+</style>
+</head>
+<body>
+<div class="shell">
+  <div class="grip" id="grip"></div>
+  <div class="head">
+    <h1>
+      <svg class="logo" viewBox="0 0 64 64" aria-hidden="true"><rect width="64" height="64" rx="14" fill="currentColor" opacity=".12"/><rect x="12" y="12" width="6" height="40" rx="3" fill="#3b82f6"/><rect x="24" y="16" width="28" height="7" rx="3.5" fill="currentColor"/><rect x="24" y="29" width="22" height="7" rx="3.5" fill="#a855f7"/><rect x="24" y="42" width="18" height="7" rx="3.5" fill="#22c55e"/><circle cx="50" cy="45" r="5" fill="#f97316"/></svg>
+      <span id="title"></span>
+    </h1>
+    <button class="ib" id="refresh" type="button"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><path d="M13.5 8a5.5 5.5 0 1 1-1.6-3.9M13.5 2.5v3h-3"/></svg></button>
+    <button class="ib" id="side" type="button"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M5 4L2 8l3 4M11 4l3 4-3 4M2 8h12"/></svg></button>
+    <button class="ib" id="more" type="button"><svg viewBox="0 0 16 16" fill="currentColor"><circle cx="3.5" cy="8" r="1.3"/><circle cx="8" cy="8" r="1.3"/><circle cx="12.5" cy="8" r="1.3"/></svg></button>
+    <button class="ib" id="fold" type="button"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path id="foldpath" d="M6 3l5 5-5 5"/></svg></button>
+  </div>
+  <div class="bar">
+    <div class="chips" id="chips"></div>
+    <input class="search" id="search" type="search" autocomplete="off" spellcheck="false">
+  </div>
+  <div id="notes"></div>
+  <div class="tree" id="tree"></div>
+</div>
+<button class="strip" id="strip" type="button"></button>
+<div id="menus"></div>
+
+<script>
+"use strict";
+/* ---------------- strings ---------------- */
+const STR = {
+  zh: {
+    title: "会话树", all: "全部", running: "运行中", yours: "等你回复", search: "搜索会话或项目",
+    refresh: "刷新", side: "换到另一侧", more: "更多", fold: "收起", unfold: "展开会话树",
+    unfiled: "未分组", scratch: "临时对话", yesterday: "昨天", untitled: "(未命名)",
+    projects: n => `${n} 个项目`, showMore: n => `展开其余 ${n} 个`, showLess: "收起",
+    addTop: "新建父组", addChild: "新建子组", rename: "重命名", color: "颜色", up: "上移", down: "下移",
+    remove: "删除", removeHint: "删除后，组里的项目回到未分组", moveTo: "移动到", followFolder: "跟随文件夹颜色",
+    open: "打开会话", custom: "自定义", newGroup: "新父组", newSub: "新子组",
+    noIndex: "找不到 Claude 的本地会话记录。装好并打开过 Claude 桌面端后再试。",
+    noMatch: "没有符合条件的会话", follow: "允许辅助功能后，面板会跟着 Claude 窗口一起移动。", allow: "去允许",
+    lang: "English", dropHere: "拖到这里", sideLeft: "贴在左侧", sideRight: "贴在右侧",
+  },
+  en: {
+    title: "Session tree", all: "All", running: "Running", yours: "Waiting", search: "Search sessions or projects",
+    refresh: "Refresh", side: "Move to the other side", more: "More", fold: "Fold", unfold: "Open the session tree",
+    unfiled: "Unfiled", scratch: "Scratch chats", yesterday: "Yesterday", untitled: "(untitled)",
+    projects: n => `${n} ${n === 1 ? "project" : "projects"}`, showMore: n => `Show ${n} more`, showLess: "Show fewer",
+    addTop: "New group", addChild: "New subgroup", rename: "Rename", color: "Colour", up: "Move up", down: "Move down",
+    remove: "Delete", removeHint: "Its projects go back to Unfiled", moveTo: "Move to", followFolder: "Same as folder",
+    open: "Open session", custom: "Custom", newGroup: "New group", newSub: "New subgroup",
+    noIndex: "Can't find Claude's local sessions. Open Claude's desktop app once, then try again.",
+    noMatch: "No sessions match", follow: "Allow Accessibility and the panel follows Claude's window as it moves.", allow: "Allow",
+    lang: "中文", dropHere: "Drop here", sideLeft: "Dock left", sideRight: "Dock right",
+  },
+};
+const SWATCHES = ["#ef4444","#f97316","#f59e0b","#eab308","#84cc16","#22c55e","#14b8a6","#0ea5e9","#3b82f6","#6366f1","#a855f7","#ec4899","#f43f5e","#a16207","#9ca3af"];
+const LAYOUT = [["Work","#3b82f6"],["Research","#a855f7"],["Dev","#22c55e"],["Other","#9ca3af"]];
+const NONE = "_none", SCRATCH = "~scratch", SHOWN = 5;
+
+/* ---------------- state ---------------- */
+let data = { rows: [], config: null, settings: { side: "right", collapsed: false }, systemLang: "zh", canFollow: true, now: Date.now() };
+let ui = { filter: "all", query: "", expanded: new Set(), renaming: null };
+const post = m => window.webkit?.messageHandlers?.st?.postMessage(m);
+const lang = () => (data.config && data.config.lang) || data.systemLang || "zh";
+const L = () => STR[lang()];
+const esc = s => String(s).replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
+const projectKey = cwd => cwd.includes("/scratch-workspaces/") ? SCRATCH : cwd.replace(/\/\.claude\/worktrees\/[^/]+.*$/, "").replace(/\/+$/, "");
+const baseName = k => k === SCRATCH ? L().scratch : (k.split("/").filter(Boolean).pop() || k);
+
+function config() {
+  const c = data.config || {};
+  return { folders: [], projectFolder: {}, projectColor: {}, sessionFolder: {}, collapsedProjects: [], ...c };
+}
+/** Saves through the app; the page shows the change at once. */
+function save(change) {
+  const next = change(structuredClone(config()));
+  data.config = next;
+  post({ type: "saveConfig", config: next });
+  render();
+}
+/** First run with no layout at all: the four top-level groups. */
+function ensureLayout() {
+  if (data.config && data.config.layout === 2) return;
+  save(c => {
+    const t = Date.now();
+    LAYOUT.forEach(([name, color], i) => {
+      if (!c.folders.some(f => f.name.toLowerCase() === name.toLowerCase())) c.folders.push({ id: `f-${t}-${i}`, name, color, collapsed: false });
+    });
+    c.layout = 2;
+    return c;
+  });
+}
+
+/* ---------------- dates ---------------- */
+const pad = n => String(n).padStart(2, "0");
+function when(ms) {
+  if (!ms) return "";
+  const d = new Date(ms), today = new Date(data.now);
+  const start = new Date(today.getFullYear(), today.getMonth(), today.getDate()).getTime();
+  const hm = `${pad(d.getHours())}:${pad(d.getMinutes())}`;
+  if (ms >= start) return hm;
+  if (ms >= start - 864e5) return `${L().yesterday} ${hm}`;
+  const md = `${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+  return d.getFullYear() === today.getFullYear() ? md : `${d.getFullYear()}-${md}`;
+}
+
+/* ---------------- model ---------------- */
+function model() {
+  const c = config();
+  const known = id => id && c.folders.some(f => f.id === id) ? id : undefined;
+  const rows = data.rows.map(r => ({ ...r, project: projectKey(r.cwd || "?") }));
+  const projectFolderOf = k => known(c.projectFolder[k]) || NONE;
+  const folderOf = r => known(c.sessionFolder[r.id]) || projectFolderOf(r.project);
+  const q = ui.query.trim().toLowerCase();
+  const filtering = ui.filter !== "all" || q !== "";
+  const visible = rows.filter(r => (ui.filter === "all" || r.status === ui.filter) &&
+    (!q || (r.title || "").toLowerCase().includes(q) || baseName(r.project).toLowerCase().includes(q)));
+  const projectsIn = fid => {
+    const m = new Map();
+    for (const r of visible) if (folderOf(r) === fid) m.set(r.project, [...(m.get(r.project) || []), r]);
+    for (const l of m.values()) l.sort((a, b) => b.lastActivityAt - a.lastActivityAt);
+    return [...m.entries()].sort((a, b) => b[1][0].lastActivityAt - a[1][0].lastActivityAt);
+  };
+  const children = pid => c.folders.filter(f => (f.parentId || undefined) === pid);
+  const tally = fid => {
+    const own = projectsIn(fid).flatMap(([, r]) => r);
+    const kids = children(fid).map(f => tally(f.id));
+    const sum = k => kids.reduce((n, x) => n + x[k], 0);
+    return {
+      projects: projectsIn(fid).length + sum("projects"),
+      running: own.filter(r => r.status === "running").length + sum("running"),
+      yours: own.filter(r => r.status === "yours").length + sum("yours"),
+    };
+  };
+  return { c, rows, projectFolderOf, projectsIn, children, tally, filtering };
+}
+
+/* ---------------- render ---------------- */
+const icon = {
+  caret: '<svg class="caret" viewBox="0 0 12 12" aria-hidden="true"><path d="M3 4.5l3 3 3-3" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>',
+};
+function minis(n) {
+  return (n.running ? `<span class="mini run">●${n.running}</span>` : "") + (n.yours ? `<span class="mini wait">●${n.yours}</span>` : "");
+}
+function sessionHTML(r) {
+  return `<button type="button" class="row s ${r.status}" data-open="${esc(r.id)}" data-session="${esc(r.id)}" draggable="true" title="${esc(r.title || L().untitled)}">
+    <span class="dot ${r.status}" aria-hidden="true"></span>
+    <span class="t">${esc(r.title || L().untitled)}</span>
+    <time>${r.status === "running" ? L().running : when(r.lastActivityAt)}</time></button>`;
+}
+function projectHTML(M, folder, key, rows) {
+  const color = M.c.projectColor[key] || folder.color;
+  const closed = !M.filtering && M.c.collapsedProjects.includes(key);
+  const all = M.filtering || ui.expanded.has(key);
+  const shown = all ? rows : rows.slice(0, SHOWN);
+  const n = { running: rows.filter(r => r.status === "running").length, yours: rows.filter(r => r.status === "yours").length };
+  return `<div class="proj ${closed ? "closed" : ""}" style="--c:${color};--pc:${color}" data-project="${esc(key)}" draggable="true">
+    <button type="button" class="row phead" data-toggle-project="${esc(key)}" aria-expanded="${!closed}" title="${esc(key)}">
+      ${icon.caret}<span class="pbar" aria-hidden="true"></span><span class="pname">${esc(baseName(key))}</span>
+      <span class="count">${rows.length}</span>${minis(n)}</button>
+    <div class="kids">${shown.map(sessionHTML).join("")}
+      ${rows.length > SHOWN && !M.filtering ? `<button type="button" class="row more" data-more="${esc(key)}">${all ? L().showLess : L().showMore(rows.length - SHOWN)}</button>` : ""}
+    </div></div>`;
+}
+function folderHTML(M, f, isChild) {
+  const n = M.tally(f.id);
+  if (M.filtering && !n.projects) return "";
+  const closed = !M.filtering && f.collapsed;
+  const kids = M.children(f.id).map(k => folderHTML(M, k, true)).join("");
+  const projects = M.projectsIn(f.id).map(([k, rows]) => projectHTML(M, f, k, rows)).join("");
+  const name = ui.renaming === f.id
+    ? `<input class="rename" data-rename="${f.id}" value="${esc(f.name)}" maxlength="80">`
+    : `<span class="fname">${esc(f.name)}</span>`;
+  return `<section class="zone ${isChild ? "sub" : ""} ${closed ? "closed" : ""}" style="--c:${f.color}" data-zone="${f.id}">
+    <button type="button" class="row" data-toggle-folder="${f.id}" data-folder="${f.id}" aria-expanded="${!closed}">
+      ${icon.caret}<span class="sq" aria-hidden="true"></span>${name}
+      <span class="count">${L().projects(n.projects)}</span>${minis(n)}</button>
+    <div class="kids">${kids}${projects}</div></section>`;
+}
+function render() {
+  const M = model();
+  document.documentElement.lang = lang() === "zh" ? "zh-Hans" : "en";
+  const S = L();
+  document.getElementById("title").textContent = S.title;
+  for (const [id, key] of [["refresh", "refresh"], ["side", "side"], ["more", "more"], ["fold", "fold"]]) {
+    const b = document.getElementById(id); b.title = S[key]; b.setAttribute("aria-label", S[key]);
+  }
+  document.getElementById("foldpath").setAttribute("d", data.settings.side === "left" ? "M10 3L5 8l5 5" : "M6 3l5 5-5 5");
+  const search = document.getElementById("search");
+  search.placeholder = S.search; search.setAttribute("aria-label", S.search);
+
+  const count = st => M.rows.filter(r => st === "all" || r.status === st).length;
+  const chip = (k, label, dot) => `<button type="button" class="chip" data-filter="${k}" aria-pressed="${ui.filter === k}">${dot ? `<span class="dot ${dot}"></span>` : ""}${label}<span class="n">${count(k)}</span></button>`;
+  document.getElementById("chips").innerHTML = chip("all", S.all) + chip("running", S.running, "running") + chip("yours", S.yours, "yours");
+
+  document.getElementById("notes").innerHTML = data.canFollow ? "" :
+    `<p class="note"><span>${S.follow}</span><button type="button" data-ax>${S.allow}</button></p>`;
+
+  const tree = document.getElementById("tree");
+  const scroll = tree.scrollTop;
+  if (data.error === "NO_INDEX") { tree.innerHTML = `<p class="empty">${S.noIndex}</p>`; return renderStrip(M); }
+  const unfiled = { id: NONE, name: S.unfiled, color: "#9ca3af", collapsed: false };
+  tree.innerHTML = M.children(undefined).map(f => folderHTML(M, f, false)).join("")
+    + (M.projectsIn(NONE).length ? folderHTML(M, unfiled, false) : "")
+    + (M.filtering && !tree.innerHTML.includes("data-open") && !M.rows.some(() => false) ? "" : "")
+    + (!M.filtering ? `<button type="button" class="row addtop" data-addtop>＋ ${S.addTop}</button>` : "");
+  if (M.filtering && !tree.querySelector("[data-open]")) tree.innerHTML = `<p class="empty">${S.noMatch}</p>`;
+  tree.scrollTop = scroll;
+  const field = tree.querySelector(".rename");
+  if (field) { field.focus(); field.select(); }
+  renderStrip(M);
+}
+function renderStrip(M) {
+  const strip = document.getElementById("strip");
+  strip.title = L().unfold; strip.setAttribute("aria-label", L().unfold);
+  const tops = M.children(undefined);
+  strip.innerHTML = tops.map(f => {
+    const n = M.tally(f.id);
+    return `<span class="lamp" style="--c:${f.color}" title="${esc(f.name)}"></span>${n.yours ? `<span class="w">${n.yours}</span>` : ""}`;
+  }).join("");
+  document.body.classList.toggle("folded", !!data.settings.collapsed);
+  const grip = document.getElementById("grip");
+  grip.className = "grip " + (data.settings.side === "left" ? "right" : "left");
+}
+
+/* ---------------- menus ---------------- */
+function closeMenu() { document.getElementById("menus").innerHTML = ""; }
+function openMenu(x, y, html, onClick) {
+  const host = document.getElementById("menus");
+  host.innerHTML = `<div class="menu" role="menu">${html}</div>`;
+  const menu = host.firstElementChild;
+  const r = menu.getBoundingClientRect();
+  menu.style.left = Math.max(6, Math.min(x, innerWidth - r.width - 6)) + "px";
+  menu.style.top = Math.max(6, Math.min(y, innerHeight - r.height - 6)) + "px";
+  menu.addEventListener("click", e => { const b = e.target.closest("[data-act]"); if (b) { onClick(b.dataset.act, b); } });
+  menu.querySelector("button, input")?.focus();
+}
+function colorBlock(current, act) {
+  return `<div class="mlabel">${L().color}</div><div class="swatches">${SWATCHES.map(c =>
+    `<button type="button" class="sw" style="--c:${c}" data-act="${act}" data-color="${c}" aria-pressed="${c === current}" aria-label="${c}"></button>`).join("")}</div>
+    <div class="custom"><input type="color" value="${current}" data-colorpick="${act}" aria-label="${L().custom}"><input type="text" value="${current}" data-hex="${act}" spellcheck="false" aria-label="#RRGGBB"></div>`;
+}
+function folderMenu(f, x, y) {
+  const M = model(), S = L();
+  const isTop = !f.parentId;
+  openMenu(x, y, `
+    <button class="mi" type="button" data-act="rename">${S.rename}</button>
+    ${isTop ? `<button class="mi" type="button" data-act="child">${S.addChild}</button>` : ""}
+    <button class="mi" type="button" data-act="up">${S.up}</button>
+    <button class="mi" type="button" data-act="down">${S.down}</button>
+    <div class="msep"></div>${colorBlock(f.color, "fcolor")}<div class="msep"></div>
+    <button class="mi danger" type="button" data-act="delete" title="${S.removeHint}">${S.remove}</button>`, (act, b) => {
+    if (act === "rename") { ui.renaming = f.id; closeMenu(); render(); }
+    else if (act === "child") { closeMenu(); addFolder(f.id); }
+    else if (act === "up" || act === "down") { closeMenu(); save(c => moveFolder(c, f.id, act === "up" ? -1 : 1)); }
+    else if (act === "fcolor") { closeMenu(); save(c => { c.folders.find(x => x.id === f.id).color = b.dataset.color; return c; }); }
+    else if (act === "delete") { closeMenu(); save(c => deleteFolder(c, f.id)); }
+  });
+  wireCustom(hex => save(c => { c.folders.find(x => x.id === f.id).color = hex; return c; }));
+}
+function targetsHTML(current, act) {
+  const M = model();
+  const list = [...M.children(undefined).flatMap(t => [t, ...M.children(t.id)]), { id: NONE, name: L().unfiled, color: "#9ca3af" }];
+  return `<div class="mlabel">${L().moveTo}</div>` + list.map(f => `<button class="mi" type="button" data-act="${act}" data-to="${f.id}">
+    <span class="sq" style="--c:${f.color}"></span>${f.parentId ? "　" : ""}${esc(f.name)}${f.id === current ? '<span class="k">✓</span>' : ""}</button>`).join("");
+}
+function projectMenu(key, x, y) {
+  const M = model(), c = M.c;
+  const folder = c.folders.find(f => f.id === M.projectFolderOf(key));
+  const color = c.projectColor[key] || folder?.color || "#9ca3af";
+  openMenu(x, y, `${colorBlock(color, "pcolor")}
+    ${c.projectColor[key] ? `<button class="mi" type="button" data-act="pinherit">${L().followFolder}</button>` : ""}
+    <div class="msep"></div>${targetsHTML(M.projectFolderOf(key), "pmove")}`, (act, b) => {
+    closeMenu();
+    if (act === "pcolor") save(c => { c.projectColor[key] = b.dataset.color; return c; });
+    else if (act === "pinherit") save(c => { delete c.projectColor[key]; return c; });
+    else if (act === "pmove") fileProject(key, b.dataset.to);
+  });
+  wireCustom(hex => save(c => { c.projectColor[key] = hex; return c; }));
+}
+function sessionMenu(id, x, y) {
+  const M = model(), c = M.c;
+  const row = M.rows.find(r => r.id === id);
+  const current = (c.sessionFolder[id] && c.folders.some(f => f.id === c.sessionFolder[id])) ? c.sessionFolder[id] : M.projectFolderOf(row?.project || "");
+  openMenu(x, y, `<button class="mi" type="button" data-act="open">${L().open}</button><div class="msep"></div>${targetsHTML(current, "smove")}`, (act, b) => {
+    closeMenu();
+    if (act === "open") post({ type: "open", id });
+    else if (act === "smove") save(c => { if (b.dataset.to === NONE) delete c.sessionFolder[id]; else c.sessionFolder[id] = b.dataset.to; return c; });
+  });
+}
+function mainMenu(x, y) {
+  const S = L();
+  openMenu(x, y, `<button class="mi" type="button" data-act="add">＋ ${S.addTop}</button>
+    <div class="msep"></div>
+    <button class="mi" type="button" data-act="left">${S.sideLeft}${data.settings.side === "left" ? '<span class="k">✓</span>' : ""}</button>
+    <button class="mi" type="button" data-act="right">${S.sideRight}${data.settings.side !== "left" ? '<span class="k">✓</span>' : ""}</button>
+    <div class="msep"></div><button class="mi" type="button" data-act="lang">${S.lang}</button>`, act => {
+    closeMenu();
+    if (act === "add") addFolder(undefined);
+    else if (act === "left" || act === "right") post({ type: "setSide", side: act });
+    else if (act === "lang") save(c => { c.lang = lang() === "zh" ? "en" : "zh"; return c; });
+  });
+}
+function wireCustom(apply) {
+  const menu = document.querySelector(".menu");
+  const pick = menu?.querySelector("[data-colorpick]"), hex = menu?.querySelector("[data-hex]");
+  pick?.addEventListener("change", () => { closeMenu(); apply(pick.value); });
+  hex?.addEventListener("keydown", e => { if (e.key === "Enter" && /^#([0-9a-f]{3}|[0-9a-f]{6})$/i.test(hex.value.trim())) { closeMenu(); apply(hex.value.trim()); } });
+}
+
+/* ---------------- edits ---------------- */
+function addFolder(parentId) {
+  const id = `f-${Date.now()}`;
+  save(c => {
+    const parent = c.folders.find(f => f.id === parentId);
+    c.folders.push({ id, name: parentId ? L().newSub : L().newGroup, color: parent ? parent.color : SWATCHES[(c.folders.length * 5) % SWATCHES.length], collapsed: false, ...(parent ? { parentId } : {}) });
+    if (parent) parent.collapsed = false;
+    return c;
+  });
+  ui.renaming = id; render();
+}
+function moveFolder(c, id, dir) {
+  const me = c.folders.find(f => f.id === id); if (!me) return c;
+  const sibs = c.folders.filter(f => (f.parentId || undefined) === (me.parentId || undefined));
+  const other = sibs[sibs.indexOf(me) + dir]; if (!other) return c;
+  const a = c.folders.indexOf(me), b = c.folders.indexOf(other);
+  [c.folders[a], c.folders[b]] = [c.folders[b], c.folders[a]];
+  return c;
+}
+function deleteFolder(c, id) {
+  const gone = c.folders.find(f => f.id === id);
+  c.folders = c.folders.filter(f => f.id !== id).map(f => f.parentId === id ? { ...f, parentId: gone?.parentId } : f);
+  for (const k of Object.keys(c.projectFolder)) if (c.projectFolder[k] === id) delete c.projectFolder[k];
+  for (const k of Object.keys(c.sessionFolder)) if (c.sessionFolder[k] === id) delete c.sessionFolder[k];
+  return c;
+}
+function fileProject(key, folderId) {
+  const ids = new Set(data.rows.filter(r => projectKey(r.cwd || "?") === key).map(r => r.id));
+  save(c => {
+    if (folderId === NONE) delete c.projectFolder[key]; else c.projectFolder[key] = folderId;
+    for (const k of Object.keys(c.sessionFolder)) if (ids.has(k)) delete c.sessionFolder[k];
+    return c;
+  });
+}
+
+/* ---------------- events ---------------- */
+document.addEventListener("click", e => {
+  if (!e.target.closest(".menu")) closeMenu();
+  const b = e.target.closest("button"); if (!b) return;
+  if (b.dataset.filter) { ui.filter = ui.filter === b.dataset.filter && b.dataset.filter !== "all" ? "all" : b.dataset.filter; render(); }
+  else if (b.dataset.open) post({ type: "open", id: b.dataset.open });
+  else if (b.dataset.toggleFolder && b.dataset.toggleFolder !== NONE && !e.target.closest(".rename")) save(c => { const f = c.folders.find(x => x.id === b.dataset.toggleFolder); if (f) f.collapsed = !f.collapsed; return c; });
+  else if (b.dataset.toggleProject) save(c => { const k = b.dataset.toggleProject; c.collapsedProjects = c.collapsedProjects.includes(k) ? c.collapsedProjects.filter(x => x !== k) : [...c.collapsedProjects, k]; return c; });
+  else if (b.dataset.more) { ui.expanded.has(b.dataset.more) ? ui.expanded.delete(b.dataset.more) : ui.expanded.add(b.dataset.more); render(); }
+  else if (b.hasAttribute("data-addtop")) addFolder(undefined);
+  else if (b.hasAttribute("data-ax")) post({ type: "askAccessibility" });
+  else if (b.id === "refresh") { b.classList.remove("spin"); void b.offsetWidth; b.classList.add("spin"); post({ type: "refresh" }); }
+  else if (b.id === "side") post({ type: "setSide", side: data.settings.side === "left" ? "right" : "left" });
+  else if (b.id === "fold") post({ type: "setCollapsed", value: true });
+  else if (b.id === "strip") post({ type: "setCollapsed", value: false });
+  else if (b.id === "more") { const r = b.getBoundingClientRect(); mainMenu(r.left - 140, r.bottom + 4); }
+});
+document.addEventListener("contextmenu", e => {
+  e.preventDefault();
+  const folder = e.target.closest("[data-folder]"), project = e.target.closest("[data-project]"), session = e.target.closest("[data-session]");
+  if (session) sessionMenu(session.dataset.session, e.clientX, e.clientY);
+  else if (project) projectMenu(project.dataset.project, e.clientX, e.clientY);
+  else if (folder && folder.dataset.folder !== NONE) folderMenu(config().folders.find(f => f.id === folder.dataset.folder), e.clientX, e.clientY);
+});
+document.addEventListener("keydown", e => {
+  if (e.key === "Escape") { closeMenu(); if (ui.renaming) { ui.renaming = null; render(); } }
+  const field = e.target.closest?.(".rename");
+  if (field && e.key === "Enter") { const name = field.value.trim(); const id = field.dataset.rename; ui.renaming = null; if (name) save(c => { c.folders.find(f => f.id === id).name = name; return c; }); else render(); }
+});
+document.addEventListener("focusout", e => {
+  const field = e.target.closest?.(".rename");
+  if (field && ui.renaming) { const name = field.value.trim(); const id = field.dataset.rename; ui.renaming = null; if (name) save(c => { c.folders.find(f => f.id === id).name = name; return c; }); else render(); }
+});
+document.getElementById("search").addEventListener("input", e => { ui.query = e.target.value; render(); });
+
+/* drag a project or a session onto a folder */
+let dragging = null;
+document.addEventListener("dragstart", e => {
+  const s = e.target.closest?.("[data-session]"), p = e.target.closest?.("[data-project]");
+  dragging = s ? { kind: "session", id: s.dataset.session } : p ? { kind: "project", id: p.dataset.project } : null;
+  if (!dragging) return;
+  e.dataTransfer.effectAllowed = "move"; e.dataTransfer.setData("text/plain", dragging.id);
+  (s || p).classList.add("dragging");
+});
+document.addEventListener("dragend", () => { dragging = null; document.querySelectorAll(".dragging,.drop").forEach(x => x.classList.remove("dragging", "drop")); });
+document.addEventListener("dragover", e => {
+  const z = e.target.closest?.("[data-zone]"); if (!dragging || !z) return;
+  e.preventDefault();
+  document.querySelectorAll(".drop").forEach(x => x !== z && x.classList.remove("drop"));
+  z.classList.add("drop");
+});
+document.addEventListener("drop", e => {
+  const z = e.target.closest?.("[data-zone]"); if (!dragging || !z) return;
+  e.preventDefault();
+  const to = z.dataset.zone;
+  if (dragging.kind === "project") fileProject(dragging.id, to);
+  else save(c => { if (to === NONE) delete c.sessionFolder[dragging.id]; else c.sessionFolder[dragging.id] = to; return c; });
+});
+
+/* width: drag the inner edge */
+(() => {
+  const grip = document.getElementById("grip");
+  let startX = 0, startW = 0, timer;
+  grip.addEventListener("pointerdown", e => { startX = e.screenX; startW = innerWidth; grip.setPointerCapture(e.pointerId); });
+  grip.addEventListener("pointermove", e => {
+    if (!grip.hasPointerCapture(e.pointerId)) return;
+    const dx = e.screenX - startX, w = data.settings.side === "left" ? startW + dx : startW - dx;
+    clearTimeout(timer); timer = setTimeout(() => post({ type: "setWidth", width: w }), 16);
+  });
+})();
+
+/* ---------------- from the app ---------------- */
+window.ST = {
+  update(next) {
+    data = { ...data, ...next };
+    if (next.config !== undefined) ensureLayout();
+    render();
+  },
+};
+render();
+</script>
+</body>
+</html>
