@@ -25,9 +25,10 @@ final class ClaudeWindowTracker {
         for name in [NSWorkspace.didActivateApplicationNotification, NSWorkspace.didLaunchApplicationNotification,
                      NSWorkspace.didTerminateApplicationNotification, NSWorkspace.activeSpaceDidChangeNotification] {
             center.addObserver(forName: name, object: nil, queue: .main) { [weak self] note in
+                let app = note.userInfo?[NSWorkspace.applicationUserInfoKey] as? NSRunningApplication
+                if name == NSWorkspace.didActivateApplicationNotification { self?.front = app }
                 self?.attachIfNeeded()
                 self?.onChange()
-                let app = note.userInfo?[NSWorkspace.applicationUserInfoKey] as? NSRunningApplication
                 if app?.bundleIdentifier == Self.bundleID { self?.onActivate() }
             }
         }
@@ -50,9 +51,11 @@ final class ClaudeWindowTracker {
         NSRunningApplication.runningApplications(withBundleIdentifier: Self.bundleID).first
     }
 
-    var isClaudeFrontmost: Bool {
-        NSWorkspace.shared.frontmostApplication?.bundleIdentifier == Self.bundleID
-    }
+    /// The app in front, as last announced: the workspace's own answer can lag behind the
+    /// announcement.
+    private var front = NSWorkspace.shared.frontmostApplication
+
+    var isClaudeFrontmost: Bool { front?.bundleIdentifier == Self.bundleID }
 
     /// Whether Accessibility is granted, which lets the panel follow Claude's window live.
     var canFollowLive: Bool { AXIsProcessTrusted() }
@@ -106,7 +109,11 @@ final class ClaudeWindowTracker {
     // MARK: making room
 
     /// The window as the person left it, and as this panel last set it.
-    private var made: (from: CGRect, to: CGRect)?
+    private var made: (window: AXUIElement, from: CGRect, to: CGRect)?
+    /// A frame Claude did not take, and the one it kept; it is not asked again.
+    private var refused: (asked: CGRect, kept: CGRect)?
+    /// A change was made less than a moment ago.
+    private var settling = false
     private var pending: DispatchWorkItem?
 
     /// Keep `room` points free beside Claude's window, once the person is not dragging it; 0 gives
@@ -120,13 +127,32 @@ final class ClaudeWindowTracker {
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.15, execute: work)
     }
 
-    func makeRoomNow(_ room: CGFloat) {
+    /// Give back what was taken, at once: the panel is quitting.
+    func giveBack() {
+        pending?.cancel()
+        // While Claude is still animating the change, its window is at neither frame.
+        if settling, let made { set(made.window, made.from) } else { makeRoomNow(0) }
+    }
+
+    private func makeRoomNow(_ room: CGFloat) {
         guard canFollowLive, let current = claudeFrame(), let screen = Self.screen(of: current),
               let window = axWindow(at: current), !isFullScreen(window) else { return }
+        // Until a change has settled, the frame read can be one on the way there, not the person's.
+        if settling { return }
         let from = made.flatMap { Self.near($0.to, current) ? $0.from : nil } ?? current
         let to = room == 0 ? from : WindowFit.claude(from, on: screen, room: room) ?? from
-        made = Self.near(from, to) ? nil : (from, to)
-        if !Self.near(to, current) { set(window, to) }
+        made = Self.near(from, to) ? nil : (window, from, to)
+        if Self.near(to, current) || refused.map({ Self.near($0.asked, to) && Self.near($0.kept, current) }) == true { return }
+        set(window, to)
+        settling = true
+        // The window's last move can be announced before its new place can be read.
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.4) { [weak self] in
+            guard let self else { return }
+            settling = false
+            guard let now = claudeFrame() else { return }
+            refused = Self.near(now, to) ? nil : (to, now)
+            onMove()
+        }
     }
 
     /// The part of the screen Claude's window is mostly on that windows may use.

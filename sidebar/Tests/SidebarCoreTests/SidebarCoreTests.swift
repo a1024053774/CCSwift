@@ -94,6 +94,18 @@ private func session(_ id: String, ended: Double = 0, shown: Double = 0, sent: D
         #expect(WindowFit.claude(small, on: small, room: 386) == nil)
     }
 
+    /// Claude can end up a little wider than asked: the panel then covers that little, not its full
+    /// width.
+    @Test func thePanelCoversNoMoreThanItMust() {
+        func x(_ claudeWidth: CGFloat) -> CGFloat {
+            WindowFit.panel(beside: CGRect(x: 0, y: 0, width: claudeWidth, height: 1000), on: screen, width: 380, gap: 6).minX
+        }
+        #expect(x(1000) == 1006)
+        #expect(x(1534) == 1540)
+        #expect(x(1545) == 1540)
+        #expect(x(1920) == 1540)
+    }
+
     /// The point of making room: on the second screen too, the panel and Claude do not overlap.
     @Test func thePanelNeverCoversAWindowThatMadeRoom() throws {
         for origin in [CGFloat(0), -1440] {

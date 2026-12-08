@@ -15,10 +15,8 @@ public enum WindowFit {
         return CGRect(x: edge - width, y: window.minY, width: width, height: window.height)
     }
 
-    /// The panel at the right of `claude`: outside it when the screen has room, else over its edge.
+    /// The panel at the right of `claude`, over its edge only as far as the screen runs out.
     public static func panel(beside claude: CGRect, on screen: CGRect, width: CGFloat, gap: CGFloat) -> CGRect {
-        let outside = claude.maxX + gap
-        let x = outside + width > screen.maxX + 1 ? min(claude.maxX, screen.maxX) - width : outside
-        return CGRect(x: x, y: claude.minY, width: width, height: claude.height)
+        CGRect(x: min(claude.maxX + gap, screen.maxX - width), y: claude.minY, width: width, height: claude.height)
     }
 }

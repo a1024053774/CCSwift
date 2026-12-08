@@ -64,7 +64,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKScriptMessageHandler
     }
 
     func applicationWillTerminate(_ note: Notification) {
-        tracker.makeRoomNow(0)
+        tracker.giveBack()
     }
 
     private var zh: Bool { (Locale.preferredLanguages.first ?? "").hasPrefix("zh") }
@@ -129,7 +129,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKScriptMessageHandler
             panel.orderOut(nil)
             return
         }
-        let width = settings.collapsed ? Self.collapsedWidth : CGFloat(settings.width)
+        let width = settings.collapsed ? Self.collapsedWidth : CGFloat(settings.width.rounded())
         let frame = WindowFit.panel(beside: claude, on: screen, width: width, gap: Self.gap)
         if panel.frame != frame { panel.setFrame(frame, display: true) }
         panel.orderFrontRegardless()
@@ -227,7 +227,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKScriptMessageHandler
             settings.collapsed = body["value"] as? Bool ?? false
             settings.save(); place(); push()
         case "setWidth":
-            if let w = body["width"] as? Double { settings.width = min(max(w, 260), 520); settings.save(); place() }
+            if let w = body["width"] as? Double { settings.width = min(max(w.rounded(), 260), 520); settings.save(); place() }
         case "refresh":
             readAccounts()
             push()

@@ -101,12 +101,17 @@ body.folded .pages { display: none; }
 
 /* ---------- list ---------- */
 .list { flex: 1; overflow-y: auto; padding: 0 6px 14px; scroll-behavior: smooth; }
+/* With a mouse, macOS draws a scroll bar that takes room and a white track: a quiet one instead. */
+.list::-webkit-scrollbar { width: 8px; }
+.list::-webkit-scrollbar-track { background: none; }
+.list::-webkit-scrollbar-thumb { border: 2px solid transparent; border-radius: 4px; background: var(--fill-2) padding-box; }
+.list:hover::-webkit-scrollbar-thumb { background-color: var(--ink-3); }
 @media (prefers-reduced-motion: reduce) { .list { scroll-behavior: auto; } }
 .grp { position: relative; margin-bottom: 4px; }
 .grp.drop { background: color-mix(in oklab, var(--c) 12%, transparent); border-radius: 10px; }
 .ghead {
   position: sticky; top: 0; z-index: 2; display: flex; align-items: center; gap: 7px; width: 100%; height: 28px;
-  padding: 0 8px; background: light-dark(rgb(246 246 246 / .92), rgb(40 40 40 / .92)); backdrop-filter: blur(8px);
+  padding: 0 8px; background: var(--fill); -webkit-backdrop-filter: blur(18px); backdrop-filter: blur(18px);
   font-size: 11.5px; font-weight: 600; color: var(--ink-2); letter-spacing: .01em; border-radius: 6px;
 }
 .ghead:hover { color: var(--ink); }
@@ -238,7 +243,7 @@ const STR = {
     lang: "English",
     fiveHour: "5 小时额度", weekly: "7 天额度", usageTip: (n, p, t) => `${n}已用 ${p}% · 更新于 ${t}`, account: n => `当前账号：${n}`, signedOut: "未登录", switching: n => `正在切换到 ${n}…`, switchAccount: "切换 Claude 账号",
     signInFirst: "需要先登录一次", mayExpire: "登录可能已过期", openApp: "打开 CCSwift…", markHandled: "标为已处理", allHandled: "全部处理", handledToast: n => n > 1 ? `${n} 个会话已处理` : "已处理", undo: "撤销",
-    usageStale: "（Claude 最近没有刷新，右键菜单栏里的 Claude 图标可让它更新）",
+    usageStale: "（Claude 最近没有刷新。装上 ccswift-usage 后，每次回复都会更新）",
     noIndex: "没有找到 Claude 的本地会话记录。打开过一次 Claude 桌面端后再来。", noMatch: "没有符合条件的会话",
     axHint: "允许辅助功能后，面板会跟着 Claude 窗口移动。", axAllow: "去允许",
   },
@@ -253,7 +258,7 @@ const STR = {
     lang: "中文",
     fiveHour: "5-hour limit", weekly: "Weekly limit", usageTip: (n, p, t) => `${n}: ${p}% used · updated ${t}`, account: n => `Signed in: ${n}`, signedOut: "signed out", switching: n => `Switching to ${n}…`, switchAccount: "Switch Claude account",
     signInFirst: "sign in once first", mayExpire: "sign-in may have expired", openApp: "Open CCSwift…", markHandled: "Mark as handled", allHandled: "Clear all", handledToast: n => n > 1 ? `${n} sessions handled` : "Handled", undo: "Undo",
-    usageStale: " (Claude hasn't refreshed lately; right-click its menu bar icon to update)",
+    usageStale: " (Claude has not refreshed this lately. With ccswift-usage installed, each answer updates it)",
     noIndex: "Can't find Claude's local sessions. Open Claude's desktop app once, then come back.", noMatch: "No sessions match",
     axHint: "Allow Accessibility and the panel moves with Claude's window.", axAllow: "Allow",
   },
