@@ -89,51 +89,86 @@ body.left .tab.on { translate: 2px 0; }
 .hint button { color: var(--unread); }
 
 /* ---------- list ---------- */
-.list { flex: 1; overflow-y: auto; padding: 6px 6px 14px; scroll-behavior: smooth; }
+.list { flex: 1; overflow-y: auto; padding: 0 6px 14px; scroll-behavior: smooth; }
 @media (prefers-reduced-motion: reduce) { .list { scroll-behavior: auto; } }
-.grp { position: relative; padding: 4px 0 6px 10px; margin-bottom: 2px; border-radius: 10px; }
-.grp::before { content: ""; position: absolute; left: 2px; top: 10px; bottom: 8px; width: 2.5px; border-radius: 2px; background: var(--c); opacity: .85; }
-.grp.sub { padding-left: 10px; margin: 2px 0 2px 2px; }
-.grp.sub::before { width: 2px; opacity: .55; }
-.grp.drop { background: color-mix(in oklab, var(--c) 14%, transparent); }
-.ghead { display: flex; align-items: center; gap: 6px; width: 100%; height: 30px; padding: 0 6px; border-radius: 7px; }
-.ghead:hover { background: var(--fill); }
-.gname { font-weight: 650; font-size: 13.5px; letter-spacing: -.005em; flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.grp.sub .gname { font-size: 12.5px; font-weight: 600; color: var(--ink); }
-.chev { width: 10px; height: 10px; color: var(--ink-3); flex: none; transition: rotate .18s var(--ease); }
-.closed > .ghead .chev, .closed > .phead .chev { rotate: -90deg; }
-.closed > .body { display: none; }
-.meta { display: inline-flex; align-items: center; gap: 6px; font: 10.5px var(--mono); color: var(--ink-3); flex: none; }
-
-.proj.dragging { opacity: .4; }
-.phead { display: flex; align-items: center; gap: 8px; width: 100%; height: 28px; padding: 0 6px; border-radius: 7px; }
-.phead:hover { background: var(--fill); }
-.mono {
-  width: 18px; height: 18px; border-radius: 5px; flex: none; display: grid; place-items: center;
-  background: var(--pc); color: var(--pon); font: 700 10px/1 var(--f); text-transform: uppercase;
-  box-shadow: inset 0 0 0 .5px rgb(0 0 0 / .12);
+.grp { position: relative; margin-bottom: 4px; }
+.grp.drop { background: color-mix(in oklab, var(--c) 12%, transparent); border-radius: 10px; }
+.ghead {
+  position: sticky; top: 0; z-index: 2; display: flex; align-items: center; gap: 7px; width: 100%; height: 28px;
+  padding: 0 8px; background: light-dark(rgb(246 246 246 / .92), rgb(40 40 40 / .92)); backdrop-filter: blur(8px);
+  font-size: 11.5px; font-weight: 600; color: var(--ink-2); letter-spacing: .01em; border-radius: 6px;
 }
-.pname { flex: 1; min-width: 0; font-weight: 550; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ghead:hover { color: var(--ink); }
+.ghead .sq { width: 8px; height: 8px; border-radius: 2.5px; background: var(--c); flex: none; }
+.gname { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.grp.sub > .ghead { position: static; background: none; backdrop-filter: none; padding-left: 14px; font-weight: 550; height: 24px; }
+.grp.sub > .ghead .sq { border-radius: 50%; }
+.chev { width: 10px; height: 10px; color: var(--ink-3); flex: none; transition: rotate .18s var(--ease); }
+.closed > .ghead .chev { rotate: -90deg; }
+.closed > .body { display: none; }
+.meta { display: inline-flex; align-items: center; gap: 5px; font: 10.5px var(--mono); color: var(--ink-3); flex: none; }
 
-.s { display: flex; align-items: center; gap: 8px; width: 100%; min-height: 26px; padding: 3px 6px 3px 32px; border-radius: 7px; }
-.s:hover { background: var(--fill); }
-.s .t { flex: 1; min-width: 0; font-size: 12.5px; color: var(--ink-2); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* one project = one message row */
+.proj { border-radius: 9px; margin: 1px 0; }
+.proj.open { background: var(--fill); }
+.proj.dragging { opacity: .4; }
+.prow { display: grid; grid-template-columns: 26px minmax(0, 1fr) auto; column-gap: 9px; row-gap: 1px; width: 100%; padding: 7px 8px; border-radius: 9px; align-items: center; }
+.prow:hover { background: var(--fill); }
+.proj.open > .prow:hover { background: var(--fill-2); }
+.mono {
+  grid-row: span 2; width: 26px; height: 26px; border-radius: 7px; display: grid; place-items: center;
+  background: var(--pc); color: var(--pon); font: 700 12px/1 var(--f); text-transform: uppercase;
+  box-shadow: inset 0 0 0 .5px rgb(0 0 0 / .1);
+}
+.pname { font-weight: 600; font-size: 13px; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ptime { font: 10.5px var(--mono); color: var(--ink-3); justify-self: end; font-variant-numeric: tabular-nums; }
+.preview { display: flex; align-items: center; gap: 5px; min-width: 0; font-size: 12px; color: var(--ink-2); }
+.preview .pt { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.preview .rest { color: var(--ink-3); flex: none; }
+.proj.hot .preview { color: var(--ink); }
+.pbadge { justify-self: end; display: inline-flex; gap: 4px; }
+.pill { font: 600 10px/16px var(--f); min-width: 16px; text-align: center; padding: 0 5px; border-radius: 8px; flex: none; }
+.pill.ask { background: var(--ask); color: #fff; }
+.pill.unread { background: var(--unread); color: #fff; }
+.pill.run { background: color-mix(in oklab, var(--run) 20%, transparent); color: var(--run); }
+
+.sess { padding: 0 6px 6px 43px; }
+.s { display: flex; align-items: center; gap: 8px; width: 100%; min-height: 25px; padding: 2px 6px 2px 20px; border-radius: 6px; position: relative; }
+.s:hover { background: var(--fill-2); }
+.s .t { flex: 1; min-width: 0; font-size: 12px; color: var(--ink-2); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .s.running .t, .s.asking .t, .s.unread .t { color: var(--ink); }
 .s.asking .t, .s.unread .t { font-weight: 600; }
 .s time { font: 10.5px var(--mono); color: var(--ink-3); flex: none; font-variant-numeric: tabular-nums; }
-.st { width: 12px; height: 12px; flex: none; display: grid; place-items: center; margin-left: -20px; }
+.st { position: absolute; left: 4px; top: 50%; translate: 0 -50%; width: 12px; height: 12px; display: grid; place-items: center; }
+.preview .st { position: static; translate: none; }
 .st i { display: block; width: 7px; height: 7px; border-radius: 50%; }
 .st.asking i { background: var(--ask); }
 .st.unread i { background: var(--unread); }
+.st.idle i { width: 4px; height: 4px; background: var(--ink-3); }
 .st.running i { width: 10px; height: 10px; border: 1.6px solid color-mix(in oklab, var(--run) 28%, transparent); border-top-color: var(--run); }
 @media (prefers-reduced-motion: no-preference) { .st.running i { animation: turn .9s linear infinite; } }
 @keyframes turn { to { rotate: 360deg; } }
-.pill { font: 600 10px/16px var(--f); padding: 0 6px; border-radius: 8px; flex: none; }
-.pill.ask { background: color-mix(in oklab, var(--ask) 18%, transparent); color: var(--ask); }
-.pill.unread { background: color-mix(in oklab, var(--unread) 16%, transparent); color: var(--unread); }
-.pill.run { background: color-mix(in oklab, var(--run) 18%, transparent); color: var(--run); }
-.more { padding-left: 32px; font-size: 11.5px; color: var(--ink-3); height: 22px; }
+.more { padding-left: 26px; font-size: 11.5px; color: var(--ink-3); height: 22px; }
 .more:hover { color: var(--ink-2); }
+
+/* the inbox above the groups: what needs you, then what is running */
+.inbox { padding: 6px 0 4px; display: grid; gap: 2px; }
+.ihead { display: flex; align-items: center; gap: 6px; height: 24px; padding: 0 8px; font-size: 11.5px; font-weight: 600; color: var(--ink-2); }
+.ihead .n { font: 10.5px var(--mono); color: var(--ink-3); }
+.irow { display: grid; grid-template-columns: 18px minmax(0, 1fr) auto; column-gap: 8px; align-items: center; width: 100%; padding: 5px 8px; border-radius: 8px; }
+.irow:hover { background: var(--fill); }
+.irow.asking { background: color-mix(in oklab, var(--ask) 9%, transparent); }
+.irow.asking:hover { background: color-mix(in oklab, var(--ask) 15%, transparent); }
+.irow .mono { grid-row: span 2; width: 18px; height: 18px; border-radius: 5px; font-size: 9.5px; }
+.irow .it { font-size: 12.5px; font-weight: 600; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.irow.running .it { font-weight: 500; }
+.irow .isub { display: flex; align-items: center; gap: 5px; font-size: 11px; color: var(--ink-3); min-width: 0; }
+.irow .isub span:last-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.irow .isub .st { position: static; translate: none; width: 10px; height: 10px; }
+.irow .isub .st i { width: 6px; height: 6px; }
+.irow .isub .st.running i { width: 9px; height: 9px; }
+.irow time { grid-row: span 2; font: 10.5px var(--mono); color: var(--ink-3); }
+.divider { height: 1px; background: var(--line); margin: 6px 8px 2px; }
 
 .newgroup { margin: 8px 6px 0; height: 30px; border-radius: 8px; width: calc(100% - 12px); color: var(--ink-3); border: 1px dashed var(--ink-3); display: flex; align-items: center; justify-content: center; gap: 6px; }
 .newgroup:hover { color: var(--ink); border-color: var(--ink-2); }
@@ -173,9 +208,9 @@ body.folded .grip { display: none; }
 "use strict";
 const STR = {
   zh: {
-    search: "搜索会话或项目", all: "全部", running: "运行中", todo: "等你",
+    search: "搜索会话或项目", needsYou: "需要你", runningNow: "正在跑", all: "全部", running: "运行中", todo: "等你",
     asking: "在问你", unread: "未读", unfiled: "未分组", scratch: "临时对话", yesterday: "昨天", untitled: "(未命名)",
-    showMore: n => `还有 ${n} 个`, showLess: "收起", newGroup: "新建父组", newSub: "新子组", newTop: "新父组",
+    showMore: n => `显示其余 ${n} 条`, andMore: n => `还有 ${n} 条`, showLess: "收起", newGroup: "新建父组", newSub: "新子组", newTop: "新父组",
     rename: "重命名", addChild: "新建子组", color: "颜色", custom: "自定义…", follow: "跟随文件夹",
     up: "上移", down: "下移", remove: "删除组", moveTo: "移动到", open: "打开会话",
     copyLink: "复制链接", copyId: "复制会话 ID", copyPath: "复制项目路径", reveal: "在访达中显示", copied: "已复制",
@@ -185,9 +220,9 @@ const STR = {
     axHint: "允许辅助功能后，面板会跟着 Claude 窗口移动。", axAllow: "去允许",
   },
   en: {
-    search: "Search sessions or projects", all: "All", running: "Running", todo: "For you",
+    search: "Search sessions or projects", needsYou: "Needs you", runningNow: "Running now", all: "All", running: "Running", todo: "For you",
     asking: "Asking", unread: "Unread", unfiled: "Unfiled", scratch: "Scratch chats", yesterday: "Yesterday", untitled: "(untitled)",
-    showMore: n => `${n} more`, showLess: "Show fewer", newGroup: "New group", newSub: "New subgroup", newTop: "New group",
+    showMore: n => `Show ${n} more`, andMore: n => `${n} more`, showLess: "Show fewer", newGroup: "New group", newSub: "New subgroup", newTop: "New group",
     rename: "Rename", addChild: "New subgroup", color: "Colour", custom: "Custom…", follow: "Same as folder",
     up: "Move up", down: "Move down", remove: "Delete group", moveTo: "Move to", open: "Open session",
     copyLink: "Copy link", copyId: "Copy session ID", copyPath: "Copy project path", reveal: "Show in Finder", copied: "Copied",
@@ -287,25 +322,35 @@ const CHEV = '<svg class="chev" viewBox="0 0 10 10" aria-hidden="true"><path d="
 function metaHTML(n) {
   return `<span class="meta">${n.running ? `<span class="pill run">${n.running}</span>` : ""}${n.todo ? `<span class="pill ask">${n.todo}</span>` : ""}</span>`;
 }
+const RANK = { asking: 0, unread: 1, running: 2, idle: 3 };
 function sessionHTML(r) {
   const label = r.status === "asking" ? L().asking : r.status === "unread" ? L().unread : r.status === "running" ? L().running : "";
   return `<button type="button" class="s ${r.status}" data-open="${esc(r.id)}" data-session="${esc(r.id)}" draggable="true" title="${esc((r.title || L().untitled) + (label ? " · " + label : ""))}">
     <span class="st ${r.status}" aria-hidden="true"><i></i></span><span class="t">${esc(r.title || L().untitled)}</span>
-    <time>${r.status === "running" ? "" : when(r.lastActivityAt)}</time></button>`;
+    <time>${r.status === "running" ? L().running : when(r.lastActivityAt)}</time></button>`;
 }
 function projectHTML(M, folder, key, rows) {
   const color = M.c.projectColor[key] || folder.color;
-  const closed = !M.filtering && M.c.collapsedProjects.includes(key);
-  const all = M.filtering || ui.expanded.has(key);
-  const shown = all ? rows : rows.slice(0, SHOWN);
-  const n = { running: rows.filter(r => r.status === "running").length, todo: rows.filter(r => isTodo(r.status)).length };
+  const open = M.filtering || ui.expanded.has(key);
+  const all = ui.expanded.has("all:" + key);
+  const shown = all ? rows : rows.slice(0, 8);
+  const lead = [...rows].sort((a, b) => RANK[a.status] - RANK[b.status] || b.lastActivityAt - a.lastActivityAt)[0];
+  const ask = rows.filter(r => r.status === "asking").length, unread = rows.filter(r => r.status === "unread").length;
+  const run = rows.filter(r => r.status === "running").length;
   const name = baseName(key);
   const letter = [...name.replace(/^[^\p{L}\p{N}]+/u, "")][0] || "•";
-  return `<div class="proj ${closed ? "closed" : ""}" style="--pc:${color};--pon:${onColor(color)}" data-project="${esc(key)}" draggable="true">
-    <button type="button" class="phead" data-toggle-project="${esc(key)}" aria-expanded="${!closed}" title="${esc(key)}">
-      <span class="mono" aria-hidden="true">${esc(letter)}</span><span class="pname">${esc(name)}</span>${metaHTML(n)}${CHEV}</button>
-    <div class="body">${shown.map(sessionHTML).join("")}
-      ${rows.length > SHOWN && !M.filtering ? `<button type="button" class="more" data-more="${esc(key)}">${all ? L().showLess : L().showMore(rows.length - SHOWN)}</button>` : ""}</div></div>`;
+  const hot = lead.status !== "idle";
+  const rest = rows.length - 1;
+  return `<div class="proj ${open ? "open" : ""} ${hot ? "hot" : ""}" style="--pc:${color};--pon:${onColor(color)}" data-project="${esc(key)}" draggable="true">
+    <button type="button" class="prow" data-toggle-project="${esc(key)}" aria-expanded="${open}" title="${esc(key)}">
+      <span class="mono" aria-hidden="true">${esc(letter)}</span>
+      <span class="pname">${esc(name)}</span>
+      <span class="ptime">${lead.status === "running" ? "" : when(rows[0].lastActivityAt)}</span>
+      <span class="preview"><span class="st ${lead.status}" aria-hidden="true"><i></i></span><span class="pt">${esc(lead.title || L().untitled)}</span>${rest > 0 ? `<span class="rest">· ${L().andMore(rest)}</span>` : ""}</span>
+      <span class="pbadge">${run ? `<span class="pill run">${run}</span>` : ""}${unread ? `<span class="pill unread">${unread}</span>` : ""}${ask ? `<span class="pill ask">${ask}</span>` : ""}</span>
+    </button>
+    ${open ? `<div class="sess">${shown.map(sessionHTML).join("")}${rows.length > 8 && !M.filtering ? `<button type="button" class="more" data-all="${esc(key)}">${all ? L().showLess : L().showMore(rows.length - 8)}</button>` : ""}</div>` : ""}
+  </div>`;
 }
 function groupHTML(M, f, isSub) {
   const n = M.tally(f.id);
@@ -313,8 +358,32 @@ function groupHTML(M, f, isSub) {
   const closed = !M.filtering && f.collapsed;
   const name = ui.renaming === f.id ? `<input class="rename" data-rename="${f.id}" value="${esc(f.name)}" maxlength="80">` : `<span class="gname">${esc(f.name)}</span>`;
   return `<section class="grp ${isSub ? "sub" : ""} ${closed ? "closed" : ""}" style="--c:${f.color}" data-zone="${f.id}" id="g-${f.id}">
-    <button type="button" class="ghead" data-group="${f.id}" data-toggle-group="${f.id}" aria-expanded="${!closed}">${name}${metaHTML(n)}${CHEV}</button>
+    <button type="button" class="ghead" data-group="${f.id}" data-toggle-group="${f.id}" aria-expanded="${!closed}"><span class="sq" aria-hidden="true"></span>${name}<span class="meta">${n.projects}</span>${CHEV}</button>
     <div class="body">${M.children(f.id).map(k => groupHTML(M, k, true)).join("")}${M.projectsIn(f.id).map(([k, rows]) => projectHTML(M, f, k, rows)).join("")}</div></section>`;
+}
+function inboxHTML(M) {
+  const S = L();
+  const colorOf = r => {
+    const fid = M.folderOf(r);
+    return M.c.projectColor[r.project] || M.c.folders.find(f => f.id === fid)?.color || "#8e8e93";
+  };
+  const row = r => {
+    const name = baseName(r.project), color = colorOf(r);
+    const letter = [...name.replace(/^[^\p{L}\p{N}]+/u, "")][0] || "•";
+    const label = r.status === "asking" ? S.asking : r.status === "unread" ? S.unread : S.running;
+    return `<button type="button" class="irow ${r.status}" data-open="${esc(r.id)}" data-session="${esc(r.id)}" draggable="true" title="${esc(r.title || S.untitled)}">
+      <span class="mono" style="--pc:${color};--pon:${onColor(color)}" aria-hidden="true">${esc(letter)}</span>
+      <span class="it">${esc(r.title || S.untitled)}</span>
+      <time>${r.status === "running" ? "" : when(r.lastActivityAt)}</time>
+      <span class="isub"><span class="st ${r.status}" aria-hidden="true"><i></i></span><span>${esc(label)} · ${esc(name)}</span></span></button>`;
+  };
+  const todo = M.rows.filter(r => isTodo(r.status)).sort((a, b) => RANK[a.status] - RANK[b.status] || b.lastActivityAt - a.lastActivityAt);
+  const running = M.rows.filter(r => r.status === "running").sort((a, b) => b.lastActivityAt - a.lastActivityAt);
+  if (!todo.length && !running.length) return "";
+  return `<div class="inbox">
+    ${todo.length ? `<div class="ihead">${S.needsYou}<span class="n">${todo.length}</span></div>${todo.map(row).join("")}` : ""}
+    ${running.length ? `<div class="ihead">${S.runningNow}<span class="n">${running.length}</span></div>${running.map(row).join("")}` : ""}
+  </div><div class="divider"></div>`;
 }
 function tabsHTML(M) {
   const S = L(), side = data.settings.side;
@@ -352,7 +421,7 @@ function render() {
   const keep = list.scrollTop;
   if (data.error === "NO_INDEX") { list.innerHTML = `<p class="empty">${S.noIndex}</p>`; return; }
   const unfiled = { id: NONE, name: S.unfiled, color: "#8e8e93", collapsed: false };
-  let html = M.children(undefined).map(f => groupHTML(M, f, false)).join("") + (M.projectsIn(NONE).length ? groupHTML(M, unfiled, false) : "");
+  let html = (M.filtering ? "" : inboxHTML(M)) + M.children(undefined).map(f => groupHTML(M, f, false)).join("") + (M.projectsIn(NONE).length ? groupHTML(M, unfiled, false) : "");
   if (M.filtering && !html.includes("data-open")) html = `<p class="empty">${S.noMatch}</p>`;
   if (!M.filtering) html += `<button type="button" class="newgroup" data-newgroup>＋ ${S.newGroup}</button>`;
   list.innerHTML = html;
@@ -530,8 +599,8 @@ document.addEventListener("click", e => {
   if (b.dataset.filter) { ui.filter = b.dataset.filter; render(); }
   else if (b.dataset.open) post({ type: "open", id: b.dataset.open });
   else if (b.dataset.toggleGroup && b.dataset.toggleGroup !== NONE && !e.target.closest(".rename")) save(c => { const g = c.folders.find(x => x.id === b.dataset.toggleGroup); if (g) g.collapsed = !g.collapsed; return c; });
-  else if (b.dataset.toggleProject) save(c => { const k = b.dataset.toggleProject; c.collapsedProjects = c.collapsedProjects.includes(k) ? c.collapsedProjects.filter(x => x !== k) : [...c.collapsedProjects, k]; return c; });
-  else if (b.dataset.more) { ui.expanded.has(b.dataset.more) ? ui.expanded.delete(b.dataset.more) : ui.expanded.add(b.dataset.more); render(); }
+  else if (b.dataset.toggleProject) { const k = b.dataset.toggleProject; ui.expanded.has(k) ? ui.expanded.delete(k) : ui.expanded.add(k); render(); }
+  else if (b.dataset.all) { const k = "all:" + b.dataset.all; ui.expanded.has(k) ? ui.expanded.delete(k) : ui.expanded.add(k); render(); }
   else if (b.dataset.tab) {
     if (data.settings.collapsed) { post({ type: "setCollapsed", value: false }); ui.pendingScroll = b.dataset.tab; return; }
     scrollToGroup(b.dataset.tab);
