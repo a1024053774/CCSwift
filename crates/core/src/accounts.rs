@@ -415,6 +415,8 @@ pub fn pick<'a>(
 /// Switch Claude to `account`, keeping the one in use, and note what changed in the list. `watch`
 /// follows Claude's quit ([`desktop::quit`]).
 pub fn switch(ctx: &Ctx, account: &str, watch: &desktop::Watch) -> Result<logins::Switched> {
+    // The last session reading belongs to the account being left.
+    observe(ctx);
     let done = logins::switch(ctx, logins::Target::Account(account), watch)?;
     observe(ctx);
     Ok(done)
@@ -423,6 +425,8 @@ pub fn switch(ctx: &Ctx, account: &str, watch: &desktop::Watch) -> Result<logins
 /// Restart Claude on its sign-in page to add an account; the one in use is kept and stays in
 /// the list.
 pub fn add(ctx: &Ctx, watch: &desktop::Watch) -> Result<logins::Switched> {
+    // The last session reading belongs to the account being left.
+    observe(ctx);
     let done = logins::switch(ctx, logins::Target::SignedOut, watch)?;
     observe(ctx);
     Ok(done)
@@ -572,6 +576,28 @@ mod tests {
         assert_eq!(used[BOB].five_hour, Some(34.5));
         let used = read(switched + 60.0, 3.0, 4.0);
         assert_eq!((used[ADA].five_hour, used[BOB].five_hour), (Some(3.0), Some(34.5)));
+    }
+
+    #[test]
+    fn a_switch_files_the_last_reading_under_the_account_it_leaves() {
+        let mac = Mac::new();
+        mac.signed_in(BOB);
+        mac.kept(ADA, "ada@example.com");
+        let kept = serde_json::json!({ "lastKnownAccountUuid": ADA });
+        fs::write(mac.ctx.paths.state_dir.join("logins").join(ADA).join("config.json"), kept.to_string()).unwrap();
+        let log = format!("2026-09-30 12:00:00 [info] [LocalSessionManager] Initialization succeeded — accountId={BOB}, orgId={BOB_ORG}\n");
+        fs::write(mac.ctx.paths.desktop_logs.join("main.log"), log).unwrap();
+        let loaded = desktop::last_init(&mac.ctx).unwrap().at.unwrap();
+        let body = serde_json::json!({ "at": (loaded + 600.0) * 1000.0, "fiveHour": 34.5, "weekly": 21.0 });
+        fs::create_dir_all(&mac.ctx.paths.state_dir).unwrap();
+        fs::write(mac.ctx.paths.live_usage(), body.to_string()).unwrap();
+
+        // Nothing looked at the reading before the switch, and Ada has not loaded after it.
+        switch(&mac.ctx, ADA, &desktop::Watch::default()).unwrap();
+        assert_eq!(desktop::last_known_account(&mac.ctx).as_deref(), Some(ADA));
+        let used = usage(&mac.ctx, &observe(&mac.ctx));
+        assert!(!used.contains_key(ADA), "Bob's reading is not Ada's");
+        assert_eq!(used.get(BOB).and_then(|u| u.five_hour), Some(34.5), "Bob keeps his last reading");
     }
 
     #[test]

@@ -442,22 +442,23 @@ function accountHTML() {
   const tip = busy ? S.switching(nameOf(data.accounts.find(x => x.account === data.switchingTo) || { account: "" })) : S.account(a ? nameOf(a) : S.signedOut);
   return `<button type="button" class="acct ${busy ? "busy" : ""}" id="account" title="${esc(tip)}" aria-label="${esc(tip)}"><span>${esc(a ? [...nameOf(a)][0].toUpperCase() : "?")}</span></button>`;
 }
-/** The 5-hour and weekly plan usage as two rings; colour by how much is used. */
+/** The 5-hour and weekly plan usage as two rings; colour by how much is used. An old 5-hour
+    reading says nothing about now, so it shows as unknown; the weekly one is dimmed. */
 function ringsHTML() {
   const u = current()?.usage, S = L();
   if (!u) return "";
   const stale = data.now - u.at * 1000 > 30 * 60e3;
-  const ring = (pct, label, name) => {
+  const ring = (pct, label, name, unknown) => {
     if (pct == null) return "";
     const p = Math.max(0, Math.min(100, Math.round(pct)));
     const color = p >= 90 ? "#e5484d" : p >= 70 ? "#f2780c" : p >= 50 ? "#d4a514" : "#30b85a";
-    const r = 11, c = 2 * Math.PI * r, dash = (p / 100) * c;
+    const r = 11, c = 2 * Math.PI * r, dash = unknown ? 0 : (p / 100) * c;
     const tip = S.usageTip(name, p, when(u.at * 1000)) + (stale ? S.usageStale : "");
     return `<div class="ring ${stale ? "stale" : ""}" title="${esc(tip)}" aria-label="${esc(tip)}" role="img">
-      <svg viewBox="0 0 28 28"><circle cx="14" cy="14" r="${r}" class="track"/><circle cx="14" cy="14" r="${r}" class="bar" style="stroke:${color}" stroke-dasharray="${dash.toFixed(1)} ${c.toFixed(1)}" transform="rotate(-90 14 14)"/></svg>
-      <span class="pct">${p}</span><span class="lbl">${label}</span></div>`;
+      <svg viewBox="0 0 28 28"><circle cx="14" cy="14" r="${r}" class="track"/><circle cx="14" cy="14" r="${r}" class="bar" style="stroke:${unknown ? "none" : color}" stroke-dasharray="${dash.toFixed(1)} ${c.toFixed(1)}" transform="rotate(-90 14 14)"/></svg>
+      <span class="pct">${unknown ? "–" : p}</span><span class="lbl">${label}</span></div>`;
   };
-  return `<div class="rings">${ring(u.fiveHour, "5h", S.fiveHour)}${ring(u.weekly, "7d", S.weekly)}</div>`;
+  return `<div class="rings">${ring(u.fiveHour, "5h", S.fiveHour, stale)}${ring(u.weekly, "7d", S.weekly)}</div>`;
 }
 function render() {
   const M = model(), S = L();

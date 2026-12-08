@@ -38,3 +38,12 @@ Progress 2026-12-08 (not closed: the last box needs a user-run switch).
 - Against Claude's own list, 36 of 40 sessions agreed: two unread ones from before the panel's first look
   count as seen, and two questions Claude counts as acknowledged still show (its record of that is kept per
   account, outside the session files). ✓ clears them.
+
+Independent review of b382e25 (fresh context, another model): INCOMPLETE, because no real switch has been
+run. It found no wrong result in goals 1-4. Two findings were fixed with one test: the reading taken
+last before a switch was lost, and nothing covered the moment between the swap and the next account
+loading (`a_switch_files_the_last_reading_under_the_account_it_leaves`; red before the fix, red without
+the account match). Two were left: a partly failed sync is already logged and shown in the window, and
+a sync that fails outright refuses the switch with nothing changed, on purpose.
+
+A 5-hour reading older than half an hour now shows as "–" on the ring instead of a number.
