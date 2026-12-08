@@ -8,13 +8,20 @@
 <h1 align="center">CCSwift</h1>
 
 <p align="center">
-  One macOS menu-bar app to switch Claude accounts, separately for Claude Desktop and for Claude Code (CLI),
-  with every account's plan usage in one place.
+  Your Claude Code sessions in a side panel next to Claude Desktop, and one click to switch accounts.<br>
+  Accounts switch separately for Claude Desktop and for Claude Code (CLI), with every account's plan usage in one place.
 </p>
 
 <p align="center">
   <a href="https://a1024053774.github.io/CCSwift/">Website</a> ·
   <a href="https://github.com/a1024053774/CCSwift/releases/latest">Download</a>
+</p>
+
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/images/panel-dark.png">
+    <img src="docs/images/panel-light.png" width="820" alt="The side panel at the right of Claude's window: what needs you, what is running, and sessions in coloured groups">
+  </picture>
 </p>
 
 CCSwift is a fork of [songkeys/cc-same](https://github.com/songkeys/cc-same). It keeps CC Same's
@@ -24,10 +31,45 @@ Thanks to both projects.
 
 ## What it does
 
+### The side panel
+
+Turn it on in Settings › **Side panel next to Claude** (macOS 14 or later).
+
+- **Groups → subgroups → projects → sessions**, with colours for groups and projects. Drag projects and sessions
+  between groups, search, and click a session to open it in Claude. Right-click one to copy its
+  link or ID.
+- **Needs you** and **Running now** on top. A question or an unread result stays until you deal with
+  it, also across an account switch. ✓ marks one as handled without archiving it, **Clear all** marks
+  them all, and Undo takes it back. A session returns when it asks something new.
+- **Accounts**: the round button lists them with their usage. Pick one, confirm, and Claude reopens
+  on it with your sessions synced first.
+- **It makes room.** Claude's window moves over or gets narrower so the panel does not cover it, and
+  gets its size back when the panel folds or quits. That needs Accessibility (the panel asks). In
+  full screen, on a small screen or without the permission, the panel sits over the window's right
+  edge; it folds to a strip of coloured tabs.
+- **5-hour and weekly usage** as two rings. Claude Desktop may refresh its own figures only once a
+  day. To have them follow every answer, install the companion mod, then start a new session:
+
+  ```bash
+  claude plugin marketplace add a1024053774/CCSwift
+  claude plugin install ccswift-usage@ccswift
+  ```
+
+  It writes two percentages and the time to a file on your Mac, for Desktop sessions only. It draws
+  nothing and sends nothing.
+
+The panel is an app of its own inside CCSwift. It reads Claude's local session files and never
+changes Claude's app, files or signature. Why not a Claude Code mod? The
+[first version](https://github.com/a1024053774/claude-session-tree) was one: a mod draws inside a
+single session's pane, from a fixed set of elements, so it could not stay beside every session, use
+native menus and drag and drop, or outlive an account switch.
+
+### The window
+
 The 720×660 window has two tabs: **Desktop | CLI**, with usage in every account row.
 
 - **Desktop**: local Code sessions stay identical across accounts; switching restarts Claude
-  Desktop signed in to the other account. Session sync has a manual action and an opt-in
+  Desktop signed in to the other account, and syncs first once you have synced for the first time. Session sync has a manual action and an opt-in
   background switch. **Backups** lists local snapshots with their size and source, offers
   **Back up now**, restore confirmation (quit Claude first), Reveal in Finder, and retention
   of 10, 20, or 50 snapshots. Automatic snapshots happen during sync at the configured interval
@@ -73,6 +115,8 @@ Download `CCSwift-<version>-macos-arm64.dmg` from
 
 - The build is **ad-hoc signed, not notarized**. If macOS blocks it, use
   **System Settings → Privacy & Security → Open Anyway** after checking the source.
+- Because of the ad-hoc signature, macOS asks for the panel's Accessibility permission again after
+  an update. If the switch in System Settings is already on, remove the entry and add it again.
 - It shares CC Same's state folder (`~/Library/Application Support/cc-same`), so Desktop logins
   you saved in CC Same carry over. Run only one of CC Same and CCSwift at a time.
 - It does not update itself. CLI accounts can be added in the app.
@@ -83,6 +127,8 @@ Download `CCSwift-<version>-macos-arm64.dmg` from
 ```bash
 cargo test --workspace
 cargo test --manifest-path crates/app/Cargo.toml
+swift test --package-path sidebar                # the side panel
+claude plugin test mods/ccswift-usage            # the usage mod
 scripts/bundle-macos.sh          # dist/CCSwift.app, .dmg, .zip
 ```
 

@@ -128,6 +128,12 @@ impl Paths {
     pub fn usage_history(&self) -> PathBuf {
         self.user_data.join("plan-usage-history.json")
     }
+
+    /// The newest reading from a session in Claude Desktop, written by the Claude Code mod in
+    /// `mods/ccswift-usage`.
+    pub fn live_usage(&self) -> PathBuf {
+        self.state_dir.join("live-usage.json")
+    }
 }
 
 /// Claude Code's system directory for managed settings.

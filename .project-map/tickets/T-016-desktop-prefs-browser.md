@@ -40,6 +40,6 @@ Progress 2026-11-16 (not closed: the last box needs a user-run switch with the s
 - CCSwift 0.3.5 built with `scripts/bundle-macos.sh` (log `work/bundle-0.3.5.log`), installed to
   /Applications; 0.3.4 kept at `work/CCSwift-0.3.4-backup.app`. Settings › Sync shows the new row,
   off by default (full-screen screenshot).
-- A real user switch zoeyyan49 → firelite182 on 0.3.5 copied `epitaxy-auto-setup-band-seen` to the
+- A real user switch between two accounts on 0.3.5 copied `epitaxy-auto-setup-band-seen` to the
   target and kept the old file in `logins/desktop-prefs-before/`; nothing else changed by CCSwift.
 

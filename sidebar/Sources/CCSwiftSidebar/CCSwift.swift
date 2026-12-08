@@ -10,6 +10,8 @@ enum Places {
     static let claudeData = folder("CC_SAME_USER_DATA", "Library/Application Support/Claude")
     static let state = folder("CC_SAME_STATE_DIR", "Library/Application Support/cc-same")
     static let transcripts = home.appendingPathComponent(".claude/projects")
+    /// The newest plan usage a session reported (mods/ccswift-usage).
+    static let liveUsage = state.appendingPathComponent("live-usage.json")
     static let attention = state.appendingPathComponent("sidebar-seen.json")
 }
 
@@ -22,13 +24,13 @@ enum CCSwift {
     private static let app = Bundle.main.bundleURL.deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
 
     struct Settings: Decodable {
-        var sidePanel = true
+        var sidePanel = false
         var exclude: [String] = []
         enum CodingKeys: CodingKey { case sidePanel, exclude }
         init() {}
         init(from decoder: Decoder) throws {
             let c = try decoder.container(keyedBy: CodingKeys.self)
-            sidePanel = try c.decodeIfPresent(Bool.self, forKey: .sidePanel) ?? true
+            sidePanel = try c.decodeIfPresent(Bool.self, forKey: .sidePanel) ?? false
             exclude = try c.decodeIfPresent([String].self, forKey: .exclude) ?? []
         }
     }

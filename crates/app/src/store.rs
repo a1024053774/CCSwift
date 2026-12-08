@@ -770,6 +770,8 @@ fn fingerprint(ctx: &Ctx) -> u64 {
         paths.config_file(),
         paths.claude_settings.clone(),
         paths.roster_file(),
+        paths.live_usage(),
+        paths.usage_history(),
     ];
     for p in files {
         if let Ok(md) = std::fs::metadata(&p) {

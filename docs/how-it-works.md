@@ -225,11 +225,13 @@ CC Same switches without signing out (macOS for now):
    Claude). While Claude asks, CC Same says so and can stop waiting (Cancel in Claude leaves no
    trace to read; after ten minutes it gives up anyway); when the answer is to wait, it waits as
    long as the work takes. Stopping changes nothing.
-2. It moves Claude's sign-in, as it is, to `<state>/logins/<account>` (a rename on the same disk;
+2. Once Claude has quit, it syncs the session lists, unless you have never synced. What changed
+   since the last sync is then there when the other account loads its list.
+3. It moves Claude's sign-in, as it is, to `<state>/logins/<account>` (a rename on the same disk;
    the account is `lastKnownAccountUuid`), and moves the target account's back in its place: the
    files as they were, and the `config.json` keys written back in Claude's own format.
    `bridge-state.json`, tied to the old account, is dropped; Claude makes it again.
-3. It starts Claude again if it was running. So does a switch that fails after Claude quit, with
+4. It starts Claude again if it was running. So does a switch that fails after Claude quit, with
    nothing changed. A switch from the window or the menu bar opens Claude even when it was closed;
    `cc-same switch` leaves a closed Claude closed.
 
@@ -292,6 +294,12 @@ age (for the account Claude is signed in to, with how to have Claude check again
 reading older than five hours counts as a window that has started over (or as unknown for the
 account Claude is signed in to, which may be filling a new one), and a weekly one older than a
 week is not shown.
+
+Every answer a session gets also says how much of the plan is used. The Claude Code mod in
+`mods/ccswift-usage`, installed separately, writes that reading to `<state>/live-usage.json` after
+each answer (`session.measure`). It counts only Desktop's sessions, since a terminal can be signed
+in to another account, and names no account: a reading taken after the open account loaded is that
+account's, and is kept with it in the list. The newer of this reading and Desktop's own is shown.
 
 The samples name an organization, not an account. Desktop only gets an answer for an organization
 the signed-in account belongs to, so the samples taken after an account loads (the time of its

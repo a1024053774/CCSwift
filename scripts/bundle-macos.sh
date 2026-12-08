@@ -6,6 +6,9 @@
 #   CODESIGN_IDENTITY="Developer ID Application: …" NOTARIZE=1 \
 #     APPLE_API_KEY=/path/AuthKey_<id>.p8 APPLE_API_KEY_ID=<id> APPLE_API_ISSUER=<issuer> \
 #     scripts/bundle-macos.sh                                      # signed, notarized, stapled
+#
+# Without Xcode there is no actool: CC_SAME_ICON=<folder with Assets.car and AppIcon.icns> reuses
+# an icon compiled before.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
@@ -29,6 +32,7 @@ fi
 
 cargo build --release -p cc-same
 cargo build --release --manifest-path crates/app/Cargo.toml
+swift build --package-path sidebar -c release
 
 app="$out/CCSwift.app"
 rm -rf "$app"
@@ -36,12 +40,26 @@ mkdir -p "$app/Contents/MacOS" "$app/Contents/Resources"
 cp target/release/cc-same-app "$app/Contents/MacOS/CCSwift"
 # AppIcon.icon (Icon Composer) has light, dark and tinted art; actool (Xcode 26+) compiles it into
 # Assets.car for macOS 26+ and AppIcon.icns for older systems.
-icon_plist="$(mktemp "${TMPDIR:-/tmp}/ccswift-icon.XXXXXX")"
-xcrun actool crates/app/resources/macos/AppIcon.icon --compile "$app/Contents/Resources" --platform macosx \
-  --minimum-deployment-target 11.0 --app-icon AppIcon --output-partial-info-plist "$icon_plist" >/dev/null
-rm -f -- "$icon_plist"
+if [[ -n "${CC_SAME_ICON:-}" ]]; then
+  cp "$CC_SAME_ICON/Assets.car" "$CC_SAME_ICON/AppIcon.icns" "$app/Contents/Resources/"
+else
+  icon_plist="$(mktemp "${TMPDIR:-/tmp}/ccswift-icon.XXXXXX")"
+  xcrun actool crates/app/resources/macos/AppIcon.icon --compile "$app/Contents/Resources" --platform macosx \
+    --minimum-deployment-target 11.0 --app-icon AppIcon --output-partial-info-plist "$icon_plist" >/dev/null
+  rm -f -- "$icon_plist"
+fi
 test -f "$app/Contents/Resources/Assets.car" && test -f "$app/Contents/Resources/AppIcon.icns"
 sed "s/__VERSION__/$version/g" crates/app/resources/macos/Info.plist > "$app/Contents/Info.plist"
+
+# The panel beside Claude's window, an app of its own so that Accessibility is granted to it alone,
+# and the command line it asks about accounts.
+panel="$app/Contents/Helpers/CCSwift Sidebar.app"
+mkdir -p "$panel/Contents/MacOS" "$panel/Contents/Resources"
+cp "$(swift build --package-path sidebar -c release --show-bin-path)/CCSwiftSidebar" "$panel/Contents/MacOS/"
+cp -R sidebar/Sources/CCSwiftSidebar/Web "$panel/Contents/Resources/Web"
+cp "$app/Contents/Resources/AppIcon.icns" "$panel/Contents/Resources/"
+sed "s/__VERSION__/$version/g" sidebar/Info.plist > "$panel/Contents/Info.plist"
+cp target/release/cc-same "$app/Contents/Helpers/cc-same"
 xattr -cr "$app"
 
 # sign <path> <identifier> [entitlements]
@@ -57,6 +75,9 @@ notarize() {
   xcrun notarytool submit "$1" --key "$APPLE_API_KEY" --key-id "$APPLE_API_KEY_ID" --issuer "$APPLE_API_ISSUER" --wait
 }
 
+# Inside out. The panel keeps the ID it had as an app of its own: an Accessibility grant is tied to it.
+sign "$app/Contents/Helpers/cc-same" "$bundle_id.cli"
+sign "$panel" io.github.a1024053774.session-tree
 sign "$app/Contents/MacOS/CCSwift" "$bundle_id"
 sign "$app" "$bundle_id" crates/app/resources/macos/entitlements.plist
 codesign --verify --deep --strict --verbose=2 "$app"

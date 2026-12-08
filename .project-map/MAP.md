@@ -2,7 +2,7 @@
 
 ## Destination
 
-CCSwift, one macOS app (this fork of CC Same), switches **Desktop** accounts (existing cc-same behavior) and **CLI** accounts (list, switch, add, re-login; no `cswap` needed) on two tabs, with every account's usage and status in one table. Current window and add flow: [T-011](tickets/T-011-redesign-decisions.md). Store and switching spec: [specs/desktop-and-cli.md](specs/desktop-and-cli.md).
+CCSwift, one macOS app (this fork of CC Same), switches **Desktop** accounts (existing cc-same behavior) and **CLI** accounts (list, switch, add, re-login; no `cswap` needed) on two tabs, with every account's usage and status in one table, and shows Code sessions in a side panel next to Claude ([T-017](tickets/T-017-side-panel.md)). Current window and add flow: [T-011](tickets/T-011-redesign-decisions.md). Store and switching spec: [specs/desktop-and-cli.md](specs/desktop-and-cli.md).
 
 ## Notes
 
@@ -32,5 +32,5 @@ CCSwift, one macOS app (this fork of CC Same), switches **Desktop** accounts (ex
 
 | Doc | Covers | Verified |
 | --- | --- | --- |
-| [README.md](../README.md) | `crates/app/src/**`, `crates/core/src/cli_accounts*.rs`, `crates/core/src/cli_usage.rs` | 11730a9 |
+| [README.md](../README.md) | `crates/app/src/**`, `sidebar/Sources/**`, `mods/**`, `crates/core/src/cli_accounts*.rs`, `crates/core/src/cli_usage.rs` | 11730a9 |
 | [CONTEXT.md](../CONTEXT.md) | `crates/core/src/**` | 11730a9 |

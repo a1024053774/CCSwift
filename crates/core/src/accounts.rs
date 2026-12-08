@@ -33,6 +33,9 @@ pub struct Slot {
     pub added_at: f64,
     /// Organizations Claude was seen using it with, to tell its plan usage apart.
     pub orgs: Vec<String>,
+    /// The newest reading from a session under this account ([`usage::read_live`]).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub usage: Option<usage::Usage>,
 }
 
 impl Slot {
@@ -150,7 +153,8 @@ fn edit<T>(paths: &Paths, change: impl FnOnce(&mut Roster) -> Result<T>) -> Resu
 
 /// Bring the list up to date with what Claude shows, and return it. The account Claude is signed
 /// in to and every account with a sign-in kept join, emails are filled in, and the organizations
-/// the signed-in account was seen using are noted. Writes only when something changed.
+/// the signed-in account was seen using and its newest session reading are noted. Writes only when
+/// something changed.
 pub fn observe(ctx: &Ctx) -> Roster {
     let paths = &ctx.paths;
     let now = fsx::now_secs();
@@ -158,12 +162,9 @@ pub fn observe(ctx: &Ctx) -> Roster {
     let kept = logins::list(ctx).saved;
     let labels = scan::account_labels(ctx);
     // Samples Claude took after the signed-in account loaded can only be about its organizations.
-    let seen: BTreeSet<String> = match (&signed_in, desktop::last_init(ctx)) {
-        (Some(account), Some(init)) if init.acct == *account => {
-            init.at.map(|at| usage::orgs_since(&usage::read(paths), at)).unwrap_or_default()
-        }
-        _ => BTreeSet::new(),
-    };
+    let loaded = desktop::last_init(ctx).filter(|i| signed_in.as_ref() == Some(&i.acct)).and_then(|i| i.at);
+    let seen: BTreeSet<String> = loaded.map(|at| usage::orgs_since(&usage::read(paths), at)).unwrap_or_default();
+    let live = usage::read_live(paths).filter(|u| loaded.is_some_and(|at| u.at > at));
     let update = |roster: &mut Roster| {
         if let Some(account) = &signed_in {
             roster.join(account, labels.get(account).cloned(), now);
@@ -183,6 +184,9 @@ pub fn observe(ctx: &Ctx) -> Roster {
                 if !slot.orgs.contains(org) {
                     slot.orgs.push(org.clone());
                 }
+            }
+            if let Some(live) = live.filter(|l| slot.usage.is_none_or(|u| l.at > u.at)) {
+                slot.usage = Some(live);
             }
         }
     };
@@ -204,8 +208,8 @@ pub fn observe(ctx: &Ctx) -> Roster {
     }
 }
 
-/// What each account last used of its plan, as far as Claude's record tells: the ones in the
-/// list, and the ones only seen in Claude's session folders.
+/// What each account last used of its plan, as far as Claude's record and session readings tell:
+/// the ones in the list, and the ones only seen in Claude's session folders.
 pub fn usage(ctx: &Ctx, roster: &Roster) -> BTreeMap<String, usage::Usage> {
     let folders: Vec<(String, String)> =
         crate::Surface::ALL.into_iter().flat_map(|s| scan::discover(ctx, s)).map(|p| (p.acct, p.org)).collect();
@@ -213,7 +217,13 @@ pub fn usage(ctx: &Ctx, roster: &Roster) -> BTreeMap<String, usage::Usage> {
         roster.slots.iter().map(|s| (s.account.as_str(), s.orgs.as_slice())),
         folders.iter().map(|(a, o)| (a.as_str(), o.as_str())),
     );
-    usage::latest(&usage::read(&ctx.paths), &owners)
+    let mut out = usage::latest(&usage::read(&ctx.paths), &owners);
+    for (account, live) in roster.slots.iter().filter_map(|s| Some((&s.account, s.usage?))) {
+        if out.get(account).is_none_or(|u| live.at > u.at) {
+            out.insert(account.clone(), live);
+        }
+    }
+    out
 }
 
 /// Why an account could not be found.
@@ -526,6 +536,42 @@ mod tests {
         let used = usage(&mac.ctx, &roster);
         assert_eq!(used[BOB].weekly, Some(20.0));
         assert!(!used.contains_key(ADA));
+    }
+
+    /// A session reading has no account in it: it belongs to the one Claude had loaded then, and
+    /// stays with it after a switch.
+    #[test]
+    fn a_session_reading_belongs_to_the_account_loaded_when_it_was_taken() {
+        let mac = Mac::new();
+        let load = |account: &str, org: &str, time: &str| {
+            mac.signed_in(account);
+            let line = format!("2026-09-30 {time} [info] [LocalSessionManager] Initialization succeeded — accountId=");
+            fs::write(mac.ctx.paths.desktop_logs.join("main.log"), format!("{line}{account}, orgId={org}\n")).unwrap();
+            desktop::last_init(&mac.ctx).unwrap().at.unwrap()
+        };
+        let read = |at: f64, five_hour: f64, weekly: f64| {
+            fs::create_dir_all(&mac.ctx.paths.state_dir).unwrap();
+            let body = serde_json::json!({ "at": at * 1000.0, "fiveHour": five_hour, "weekly": weekly });
+            fs::write(mac.ctx.paths.live_usage(), body.to_string()).unwrap();
+            let roster = observe(&mac.ctx);
+            usage(&mac.ctx, &roster)
+        };
+        let loaded = load(BOB, BOB_ORG, "12:00:00");
+        let history = serde_json::json!({ "version": 2, "samples": [
+            { "t": (loaded + 60.0) * 1000.0, "org": BOB_ORG, "u": { "fh": 10, "sd": 20 } },
+        ]});
+        fs::write(mac.ctx.paths.usage_history(), history.to_string()).unwrap();
+        assert_eq!(read(loaded - 5.0, 88.0, 99.0)[BOB].five_hour, Some(10.0), "from before Bob loaded");
+        let used = read(loaded + 600.0, 34.5, 21.0);
+        assert_eq!((used[BOB].five_hour, used[BOB].weekly), (Some(34.5), Some(21.0)), "newer than Claude's record");
+        assert_eq!(read(loaded + 30.0, 1.0, 1.0)[BOB].five_hour, Some(34.5), "an older reading changes nothing");
+
+        let switched = load(ADA, ADA_ORG, "13:00:00");
+        let used = read(loaded + 700.0, 40.0, 22.0);
+        assert!(!used.contains_key(ADA), "Bob's last reading is not Ada's");
+        assert_eq!(used[BOB].five_hour, Some(34.5));
+        let used = read(switched + 60.0, 3.0, 4.0);
+        assert_eq!((used[ADA].five_hour, used[BOB].five_hour), (Some(3.0), Some(34.5)));
     }
 
     #[test]

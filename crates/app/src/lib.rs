@@ -12,6 +12,7 @@ mod dock;
 pub mod i18n;
 mod login;
 pub mod model;
+mod panel;
 mod settings;
 pub mod store;
 pub mod theme;
@@ -142,13 +143,16 @@ fn set_menus(cx: &mut App) {
     ])]);
 }
 
-/// App-wide chrome that follows the settings: the interface language and the tray icon.
+/// App-wide chrome that follows the settings: the interface language, the tray icon and
+/// the panel beside Claude.
 struct Shell {
     language: String,
     tray: Option<Tray>,
     /// The tray icon could not be added, say on a Linux desktop without StatusNotifier support.
     /// Tried again once the setting is turned off and on, not on every refresh.
     tray_failed: bool,
+    /// The panel beside Claude was opened since the setting was turned on.
+    panel: bool,
     _settings: Subscription,
 }
 
@@ -158,7 +162,7 @@ impl Shell {
     fn init(store: Entity<Store>, cx: &mut App) {
         let language = store.read(cx).config().language;
         let settings = cx.observe(&store, |store, cx| Shell::follow(&store, cx));
-        cx.set_global(Shell { language, tray: None, tray_failed: false, _settings: settings });
+        cx.set_global(Shell { language, tray: None, tray_failed: false, panel: false, _settings: settings });
         Shell::follow(&store, cx);
     }
 
@@ -174,6 +178,14 @@ impl Shell {
             set_menus(cx);
             cx.refresh_windows();
             cx.global_mut::<Shell>().language = config.language.clone();
+        }
+        if cx.global::<Shell>().panel != config.side_panel {
+            cx.global_mut::<Shell>().panel = config.side_panel;
+            if config.side_panel
+                && let Err(e) = panel::open()
+            {
+                store.read(cx).ctx.log(format!("side panel: {e:#}"));
+            }
         }
         let status = tray::Status::of(store.read(cx));
         let shell = cx.global::<Shell>();

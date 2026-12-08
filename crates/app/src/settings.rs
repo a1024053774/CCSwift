@@ -96,6 +96,14 @@ fn body(store: &Entity<Store>, cx: &mut App) -> impl IntoElement {
             cx,
         ));
     }
+    if crate::panel::bundled().is_some() {
+        general.push(row(
+            t("settings.panel"),
+            Some(t("settings.panel.detail")),
+            toggle(store, "side-panel", cfg.side_panel, true, |c, on| c.side_panel = on),
+            cx,
+        ));
+    }
     general.push(row(
         t("settings.login"),
         Some(t(if cfg!(target_os = "macos") { "settings.login.detail.mac" } else { "settings.login.detail.other" })),

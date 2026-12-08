@@ -27,6 +27,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKScriptMessageHandler
     /// What the last "handled" replaced, for undoing it.
     private var beforeHandled: Attention.Marks?
     private var accounts: CCSwift.Accounts?
+    /// When the usage the accounts were last read with was written.
+    private var usageRead = AppDelegate.modified(Places.liveUsage)
     /// The account a switch is heading for.
     private var switchingTo: String?
 
@@ -49,7 +51,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKScriptMessageHandler
             TreeStore.dir.path, Places.transcripts.path,
         ]) { [weak self] in
             // Turned off in CCSwift's settings.
-            if CCSwift.settings().sidePanel { self?.push() } else { NSApp.terminate(nil) }
+            guard let self, CCSwift.settings().sidePanel else { return NSApp.terminate(nil) }
+            let usage = Self.modified(Places.liveUsage)
+            if usage != usageRead { usageRead = usage; readAccounts() } else { push() }
         }
         NSWorkspace.shared.notificationCenter.addObserver(forName: NSWorkspace.didTerminateApplicationNotification, object: nil, queue: .main) { note in
             let app = note.userInfo?[NSWorkspace.applicationUserInfoKey] as? NSRunningApplication
@@ -159,6 +163,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKScriptMessageHandler
     }
 
     // MARK: accounts
+
+    private static func modified(_ file: URL) -> Date? {
+        (try? FileManager.default.attributesOfItem(atPath: file.path))?[.modificationDate] as? Date
+    }
 
     private func readAccounts() {
         CCSwift.accounts { [weak self] found in

@@ -1,4 +1,5 @@
-//! How much of each account's plan is used, from Claude Desktop's own record.
+//! How much of each account's plan is used, from Claude Desktop's own record and, with the Claude
+//! Code mod in `mods/ccswift-usage`, from the sessions themselves.
 //!
 //! While it runs, Desktop asks claude.ai how much of the open organization's plan is used, and
 //! keeps the answers for 30 days in `plan-usage-history.json`: one sample per answer, labelled
@@ -15,10 +16,15 @@
 //! organization the signed-in account belongs to, so the samples taken after an account loads
 //! show which organizations it uses; [`crate::accounts`] notes them. The rest of the record is
 //! attributed by organization: one that a single account uses belongs to it.
+//!
+//! Every answer a session gets says how much of the plan is used. The mod, when installed, writes
+//! the newest such reading to `live-usage.json`, from sessions in Desktop only. It names no
+//! account either: [`crate::accounts`] gives it to the account Desktop had loaded by then.
 
 use crate::fsx;
 use crate::model::is_uuid;
 use crate::paths::Paths;
+use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -68,10 +74,19 @@ pub fn read(paths: &Paths) -> Vec<Sample> {
     out
 }
 
+/// The newest reading the mod wrote, when there is one.
+pub fn read_live(paths: &Paths) -> Option<Usage> {
+    let file = fsx::read_json(&paths.live_usage(), 64 * 1024).ok()?;
+    let mut usage: Usage = serde_json::from_value(file).ok()?;
+    usage.at = (usage.at / 1000.0).trunc();
+    (usage.five_hour.is_some() || usage.weekly.is_some()).then_some(usage)
+}
+
 /// An account's last known usage.
-#[derive(Clone, Copy, Debug, PartialEq)]
+#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
 pub struct Usage {
-    /// When Desktop read it (Unix seconds).
+    /// When it was read (Unix seconds).
     pub at: f64,
     pub five_hour: Option<f64>,
     pub weekly: Option<f64>,

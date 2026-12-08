@@ -3,6 +3,28 @@
 What changed in each version of CC Same. The app shows these notes after it updates, and under
 Settings › Updates.
 
+## 0.4.0 - 2026-12-08
+
+### New
+
+- **Side panel next to Claude** (macOS 14 or later, Settings, off by default). Your Code sessions
+  in groups, subgroups and projects with colours, at the right of Claude's window. On top: what
+  needs you and what is running. Claude's window moves over or gets narrower to make room, and
+  gets its size back when the panel folds or quits. Following and resizing the window needs
+  Accessibility; without it, the panel sits over the window's edge.
+- **Switch accounts from the panel.** It asks first, then switches the way the window does.
+- **Mark a session as handled**, or all of them, without archiving it. It comes back when it asks
+  something new. The mark belongs to no account, so it holds after a switch.
+- **Plan usage that keeps up.** Claude Desktop may check its usage only once a day. A small Claude
+  Code mod, installed separately, passes on the figures that come with each answer.
+
+### Fixed
+
+- **What changed since the last sync was missing after a switch.** A switch moved the sign-in and
+  opened Claude with the sessions as of the last sync: a question you had answered could ask
+  again. Once you have synced for the first time, a switch now syncs after Claude quits, before the
+  other account opens.
+
 ## 0.1.13 - 2026-11-03
 
 ### Changed

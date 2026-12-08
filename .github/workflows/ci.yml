@@ -81,3 +81,8 @@ jobs:
       - run: cargo app-clippy -- -D warnings
       - run: cargo app-test
       - run: cargo app-build
+      - name: Side panel
+        if: runner.os == 'macOS'
+        run: |
+          swift build --package-path sidebar
+          swift test --package-path sidebar
