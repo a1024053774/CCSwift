@@ -641,6 +641,7 @@ mod tests {
                 at: cc_same_core::fsx::now_secs() - age,
                 five_hour: Some(30.0),
                 weekly: Some(weekly),
+                ..Default::default()
             };
             crate::model::PlanUse::of(&usage, cc_same_core::fsx::now_secs(), false)
         };

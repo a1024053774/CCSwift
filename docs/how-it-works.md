@@ -300,6 +300,8 @@ Every answer a session gets also says how much of the plan is used. The Claude C
 each answer (`session.measure`). It counts only Desktop's sessions, since a terminal can be signed
 in to another account, and names no account: a reading taken after the open account loaded is that
 account's, and is kept with it in the list. The newer of this reading and Desktop's own is shown.
+The reading also says when each window resets, so a window counts as started over from that moment
+instead of five hours after the reading.
 
 The samples name an organization, not an account. Desktop only gets an answer for an organization
 the signed-in account belongs to, so the samples taken after an account loads (the time of its

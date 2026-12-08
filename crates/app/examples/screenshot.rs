@@ -461,8 +461,14 @@ mod mac {
                 slots: vec![slot(1, ADA, "ada@lovelace.dev"), slot(2, GRACE, "grace@hopper.work")],
             };
             ov.usage = [
-                (ADA.0.to_string(), Usage { at: now - 120.0, five_hour: Some(12.0), weekly: Some(58.0) }),
-                (GRACE.0.to_string(), Usage { at: now - 31.0 * 3600.0, five_hour: Some(40.0), weekly: Some(92.0) }),
+                (
+                    ADA.0.to_string(),
+                    Usage { at: now - 120.0, five_hour: Some(12.0), weekly: Some(58.0), ..Default::default() },
+                ),
+                (
+                    GRACE.0.to_string(),
+                    Usage { at: now - 31.0 * 3600.0, five_hour: Some(40.0), weekly: Some(92.0), ..Default::default() },
+                ),
             ]
             .into();
             ov.service =

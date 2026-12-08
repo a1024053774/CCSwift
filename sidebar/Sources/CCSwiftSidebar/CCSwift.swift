@@ -50,7 +50,7 @@ enum CCSwift {
 
     /// `cc-same accounts --json`.
     struct Accounts: Codable {
-        struct Usage: Codable { var at: Double; var fiveHour: Double?; var weekly: Double? }
+        struct Usage: Codable { var at: Double; var fiveHour: Double?; var weekly: Double?; var resetsAt: [Double?]? }
         struct Account: Codable {
             var number: Int
             var account: String

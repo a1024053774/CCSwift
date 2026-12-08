@@ -1,5 +1,5 @@
 {
   "name": "ccswift-usage",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "description": "Tells CCSwift how much of the plan is used, after each answer in Claude Desktop"
 }

@@ -592,6 +592,7 @@ fn accounts(ctx: &Ctx, json: bool) -> Result<()> {
                         "at": u.at,
                         "fiveHour": u.five_hour_at(now),
                         "weekly": u.weekly_at(now),
+                        "resetsAt": u.resets_at,
                     })),
                 })
             })

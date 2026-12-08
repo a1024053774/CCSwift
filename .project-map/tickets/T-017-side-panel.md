@@ -58,3 +58,11 @@ Desktop ships was run in a temporary config folder. `side_panel.rs` has three te
 
 No switch has been run with the new build: Claude's log shows no restart since 22:45 on 2026-12-07,
 before it was installed. The user asked to publish; the release notes say it is unchecked.
+
+Real switch with the reset-time build (2026-12-08, run by the user): `state.json` `lastSync` reason `switch` at
+01:14:01, Claude's `Initialization succeeded` for the next account at 01:14:04, so the sync ran before it
+loaded. Within a minute the mod wrote that account's first reading with both reset times; the window's
+Desktop rows showed it ("01:40 重置", "12/08 07:00 重置") and the panel's rings followed it (9, then 10).
+Desktop rows now take the newer of the session reading and the CLI one (`the_newer_reading_is_shown_with_its_reset_times`);
+mutants of the age rule, the reset fallback, the reset-since rule, the five-hour reset, the kept reset times and
+the mod's seconds each fail a test.

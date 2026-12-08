@@ -219,8 +219,12 @@ pub fn usage(ctx: &Ctx, roster: &Roster) -> BTreeMap<String, usage::Usage> {
     );
     let mut out = usage::latest(&usage::read(&ctx.paths), &owners);
     for (account, live) in roster.slots.iter().filter_map(|s| Some((&s.account, s.usage?))) {
-        if out.get(account).is_none_or(|u| live.at > u.at) {
-            out.insert(account.clone(), live);
+        match out.get_mut(account) {
+            // Claude's record has no reset times; the last ones a session gave still hold.
+            Some(u) if u.at >= live.at => u.resets_at = live.resets_at,
+            _ => {
+                out.insert(account.clone(), live);
+            }
         }
     }
     out
@@ -553,9 +557,11 @@ mod tests {
             fs::write(mac.ctx.paths.desktop_logs.join("main.log"), format!("{line}{account}, orgId={org}\n")).unwrap();
             desktop::last_init(&mac.ctx).unwrap().at.unwrap()
         };
+        let loaded_reset = 1_796_709_600.0;
         let read = |at: f64, five_hour: f64, weekly: f64| {
             fs::create_dir_all(&mac.ctx.paths.state_dir).unwrap();
-            let body = serde_json::json!({ "at": at * 1000.0, "fiveHour": five_hour, "weekly": weekly });
+            let body = serde_json::json!({ "at": at * 1000.0, "fiveHour": five_hour, "weekly": weekly,
+                "resetsAt": [loaded_reset, null] });
             fs::write(mac.ctx.paths.live_usage(), body.to_string()).unwrap();
             let roster = observe(&mac.ctx);
             usage(&mac.ctx, &roster)
@@ -569,6 +575,15 @@ mod tests {
         let used = read(loaded + 600.0, 34.5, 21.0);
         assert_eq!((used[BOB].five_hour, used[BOB].weekly), (Some(34.5), Some(21.0)), "newer than Claude's record");
         assert_eq!(read(loaded + 30.0, 1.0, 1.0)[BOB].five_hour, Some(34.5), "an older reading changes nothing");
+        // Claude's own record moves on without reset times: the session's still hold.
+        let history = serde_json::json!({ "version": 2, "samples": [
+            { "t": (loaded + 900.0) * 1000.0, "org": BOB_ORG, "u": { "fh": 50, "sd": 23 } },
+        ]});
+        let record = fs::read(mac.ctx.paths.usage_history()).unwrap();
+        fs::write(mac.ctx.paths.usage_history(), history.to_string()).unwrap();
+        let bob = usage(&mac.ctx, &Roster::load(&mac.ctx.paths))[BOB];
+        assert_eq!((bob.five_hour, bob.resets_at), (Some(50.0), [Some(loaded_reset), None]));
+        fs::write(mac.ctx.paths.usage_history(), record).unwrap();
 
         let switched = load(ADA, ADA_ORG, "13:00:00");
         let used = read(loaded + 700.0, 40.0, 22.0);
@@ -685,6 +700,7 @@ mod tests {
             at: now - 600.0,
             five_hour: Some(five_hour),
             weekly: Some(weekly),
+            ..Default::default()
         };
         let usage = BTreeMap::from([(BOB.to_string(), used(100.0, 30.0)), (CY.to_string(), used(5.0, 20.0))]);
         let pick = |strategy| pick(&roster, Some(ADA), strategy, |_| true, &usage, now).map(|s| s.account.clone());

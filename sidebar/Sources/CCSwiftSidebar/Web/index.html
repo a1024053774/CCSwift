@@ -241,7 +241,7 @@ const STR = {
     copyLink: "复制链接", copyId: "复制会话 ID", copyPath: "复制项目路径", reveal: "在访达中显示", copied: "已复制",
     refresh: "刷新", fold: "收起面板", unfold: "展开面板", more: "更多",
     lang: "English",
-    fiveHour: "5 小时额度", weekly: "7 天额度", usageTip: (n, p, t) => `${n}已用 ${p}% · 更新于 ${t}`, account: n => `当前账号：${n}`, signedOut: "未登录", switching: n => `正在切换到 ${n}…`, switchAccount: "切换 Claude 账号",
+    fiveHour: "5 小时额度", weekly: "7 天额度", usageTip: (n, p, t) => `${n}已用 ${p}% · 更新于 ${t}`, resets: t => `${t} 重置`, account: n => `当前账号：${n}`, signedOut: "未登录", switching: n => `正在切换到 ${n}…`, switchAccount: "切换 Claude 账号",
     signInFirst: "需要先登录一次", mayExpire: "登录可能已过期", openApp: "打开 CCSwift…", markHandled: "标为已处理", allHandled: "全部处理", handledToast: n => n > 1 ? `${n} 个会话已处理` : "已处理", undo: "撤销",
     usageStale: "（Claude 最近没有刷新。在 CCSwift 的“侧边栏”页打开实时额度，每次回复都会更新）",
     noIndex: "没有找到 Claude 的本地会话记录。打开过一次 Claude 桌面端后再来。", noMatch: "没有符合条件的会话",
@@ -256,7 +256,7 @@ const STR = {
     copyLink: "Copy link", copyId: "Copy session ID", copyPath: "Copy project path", reveal: "Show in Finder", copied: "Copied",
     refresh: "Refresh", fold: "Fold panel", unfold: "Open panel", more: "More",
     lang: "中文",
-    fiveHour: "5-hour limit", weekly: "Weekly limit", usageTip: (n, p, t) => `${n}: ${p}% used · updated ${t}`, account: n => `Signed in: ${n}`, signedOut: "signed out", switching: n => `Switching to ${n}…`, switchAccount: "Switch Claude account",
+    fiveHour: "5-hour limit", weekly: "Weekly limit", usageTip: (n, p, t) => `${n}: ${p}% used · updated ${t}`, resets: t => `resets ${t}`, account: n => `Signed in: ${n}`, signedOut: "signed out", switching: n => `Switching to ${n}…`, switchAccount: "Switch Claude account",
     signInFirst: "sign in once first", mayExpire: "sign-in may have expired", openApp: "Open CCSwift…", markHandled: "Mark as handled", allHandled: "Clear all", handledToast: n => n > 1 ? `${n} sessions handled` : "Handled", undo: "Undo",
     usageStale: " (Claude has not refreshed this lately. Turn on Live usage on CCSwift's Side panel tab, and each answer updates it)",
     noIndex: "Can't find Claude's local sessions. Open Claude's desktop app once, then come back.", noMatch: "No sessions match",
@@ -442,23 +442,34 @@ function accountHTML() {
   const tip = busy ? S.switching(nameOf(data.accounts.find(x => x.account === data.switchingTo) || { account: "" })) : S.account(a ? nameOf(a) : S.signedOut);
   return `<button type="button" class="acct ${busy ? "busy" : ""}" id="account" title="${esc(tip)}" aria-label="${esc(tip)}"><span>${esc(a ? [...nameOf(a)][0].toUpperCase() : "?")}</span></button>`;
 }
-/** The 5-hour and weekly plan usage as two rings; colour by how much is used. An old 5-hour
-    reading says nothing about now, so it shows as unknown; the weekly one is dimmed. */
+/** One window of a reading (0: 5-hour, 1: weekly) as it stands now: past its reset it has started
+    over. `resets` is when it next does, in words, while that is known and ahead. */
+function windowNow(u, i) {
+  const pct = i ? u.weekly : u.fiveHour, at = u.resetsAt?.[i];
+  if (pct == null || at == null) return { pct };
+  if (at * 1000 <= data.now) return { pct: u.at < at ? 0 : pct };
+  const d = new Date(at * 1000), hm = `${pad(d.getHours())}:${pad(d.getMinutes())}`;
+  return { pct, resets: L().resets(i ? `${pad(d.getMonth() + 1)}/${pad(d.getDate())} ${hm}` : hm) };
+}
+/** The 5-hour and weekly plan usage as two rings; colour by how much is used. An old reading is
+    dimmed, and an old 5-hour one with no reset time says nothing about now: it shows as unknown. */
 function ringsHTML() {
   const u = current()?.usage, S = L();
   if (!u) return "";
   const stale = data.now - u.at * 1000 > 30 * 60e3;
-  const ring = (pct, label, name, unknown) => {
+  const live = u.resetsAt?.[0] != null;
+  const ring = (i, label, name, unknown) => {
+    const { pct, resets } = windowNow(u, i);
     if (pct == null) return "";
     const p = Math.max(0, Math.min(100, Math.round(pct)));
     const color = p >= 90 ? "#e5484d" : p >= 70 ? "#f2780c" : p >= 50 ? "#d4a514" : "#30b85a";
     const r = 11, c = 2 * Math.PI * r, dash = unknown ? 0 : (p / 100) * c;
-    const tip = S.usageTip(name, p, when(u.at * 1000)) + (stale ? S.usageStale : "");
+    const tip = S.usageTip(name, p, when(u.at * 1000)) + (resets ? ` · ${resets}` : "") + (stale && !live ? S.usageStale : "");
     return `<div class="ring ${stale ? "stale" : ""}" title="${esc(tip)}" aria-label="${esc(tip)}" role="img">
       <svg viewBox="0 0 28 28"><circle cx="14" cy="14" r="${r}" class="track"/><circle cx="14" cy="14" r="${r}" class="bar" style="stroke:${unknown ? "none" : color}" stroke-dasharray="${dash.toFixed(1)} ${c.toFixed(1)}" transform="rotate(-90 14 14)"/></svg>
       <span class="pct">${unknown ? "–" : p}</span><span class="lbl">${label}</span></div>`;
   };
-  return `<div class="rings">${ring(u.fiveHour, "5h", S.fiveHour, stale)}${ring(u.weekly, "7d", S.weekly)}</div>`;
+  return `<div class="rings">${ring(0, "5h", S.fiveHour, stale && !live)}${ring(1, "7d", S.weekly)}</div>`;
 }
 function render() {
   const M = model(), S = L();
@@ -582,7 +593,11 @@ async function projectMenu(key, x, y) {
 }
 async function accountMenu(x, y) {
   const S = L();
-  const used = u => u ? [u.fiveHour != null && `5h ${Math.round(u.fiveHour)}%`, u.weekly != null && `7d ${Math.round(u.weekly)}%`].filter(Boolean).join(" · ") : "";
+  // A nearly full window also says when it resets: that decides whether to switch back.
+  const used = u => u ? ["5h", "7d"].map((label, i) => {
+    const { pct, resets } = windowNow(u, i);
+    return pct != null && `${label} ${Math.round(pct)}%${resets && pct >= 80 ? ` (${resets})` : ""}`;
+  }).filter(Boolean).join(" · ") : "";
   const pick = await nativeMenu([
     { label: S.switchAccount },
     ...data.accounts.map(a => ({

@@ -91,15 +91,16 @@ The 720×660 window has three tabs: **Desktop | CLI | Side panel**, with usage i
   slot and refuses a different email or organization. `cswap` does not need to be installed.
   Each slot shows Valid, Renews on switch, Expired, or Unknown from its stored credential
   and latest usage request; the app never refreshes tokens.
-- **Usage in each row**: 5-hour and weekly block bars, with orange at 80% and above. Desktop
-  rows prefer successful CLI readings for the same email, otherwise Claude Desktop’s local
-  history. CLI readings include reset times from the OAuth usage endpoint and are cached for
-  a minute; add, update, or switch clears the cache. Refresh never writes credentials.
-  Claude Desktop’s history has no reset times, so a Desktop row shows the ones read for the
-  same email on the CLI side. The last ones read are kept in `cli-resets.json` in the state
-  folder, so they still show after a restart or after that CLI login expires, until they pass.
-  Search appears above four accounts; sorting puts the highest 5-hour usage first.
-  Unknown plan names and reset times display “—”; CLI rows show their real slot number.
+- **Usage in each row**: 5-hour and weekly block bars, with orange at 80% and above. Desktop rows
+  show the newest of three: the live usage passed on by the mod after each answer, the CLI reading
+  for the same email, and Claude Desktop’s local history. CLI readings include reset times from
+  the OAuth usage endpoint and are cached for a minute; add, update, or switch clears the cache.
+  Refresh never writes credentials. Live usage has reset times too, and a window past its reset
+  counts as started over. Claude Desktop’s history has none, so the row then shows the ones last
+  read for that account. The last ones read on the CLI side are kept in `cli-resets.json` in the
+  state folder, so they still show after a restart or after that CLI login expires, until they
+  pass. Search appears above four accounts; sorting puts the highest 5-hour usage first. Unknown
+  plan names and reset times display “—”; CLI rows show their real slot number.
 
 On first open, a five-step tutorial explains the tabs, current account, usage table, CLI add flow,
 and session sync. Finish or Skip (Esc) dismisses it for later opens. Replay it with **Show tutorial**

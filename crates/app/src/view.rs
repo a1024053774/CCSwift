@@ -824,10 +824,10 @@ impl UniApp {
         let store = self.store.read(cx);
         let on = store.background_on();
         let disabled = store.busy.is_some() || store.overview.is_none();
-        let detail = store
-            .overview
-            .as_ref()
-            .and_then(|o| o.last_sync.as_ref())
+        let last_sync = store.overview.as_ref().and_then(|o| o.last_sync.as_ref());
+        // A switch syncs by itself once the first sync was started by hand.
+        let synced = last_sync.is_some();
+        let detail = last_sync
             .map(|s| tf("ui.lastSync", &[("ago", &crate::i18n::ago(s.at))]))
             .unwrap_or_else(|| t("ui.notStarted"));
         let backup = match store.snapshots.last() {
@@ -856,7 +856,11 @@ impl UniApp {
             .child(card_line(
                 IconName::CircleCheck,
                 t("ui.auto"),
-                t(if on { "ui.autoOnText" } else { "ui.autoOff" }),
+                t(match (on, synced) {
+                    (true, _) => "ui.autoOnText",
+                    (false, true) => "ui.autoSwitch",
+                    (false, false) => "ui.autoOff",
+                }),
                 Switch::new("background-sync")
                     .checked(on)
                     .disabled(disabled)
@@ -1414,11 +1418,9 @@ fn notice(
 fn account_email(a: &Account) -> String {
     a.email.clone().unwrap_or_else(|| tf("account.unnamed", &[("id", &cc_same_core::short(&a.id))]))
 }
-/// A Desktop account's usage, and when its 5-hour and weekly windows reset. Desktop's own record
-/// has no reset times, so they come from the CLI reading of the same account, or the last ones
-/// saved from it (`Store::known_resets`).
+/// A Desktop account's usage as it stands now, and when its 5-hour and weekly windows reset.
 fn desktop_usage(store: &Store, a: &Account) -> (Option<cc_same_core::usage::Usage>, [Option<String>; 2]) {
-    let reading = store
+    let cli = store
         .cli_accounts
         .as_ref()
         .and_then(|r| r.as_ref().ok())
@@ -1428,14 +1430,10 @@ fn desktop_usage(store: &Store, a: &Account) -> (Option<cc_same_core::usage::Usa
         .filter_map(|cli| store.cli_usage.readings.get(&cli.slot))
         .filter(|r| r.usage.is_some())
         .max_by(|a, b| a.usage.unwrap().at.total_cmp(&b.usage.unwrap().at));
-    let resets = reading
-        .map(|r| r.resets_at.clone())
-        .or_else(|| a.email.as_ref().and_then(|email| store.known_resets.get(email)).cloned())
-        .unwrap_or_default();
-    (
-        reading.and_then(|r| r.usage).or_else(|| store.overview.as_ref().and_then(|o| o.usage.get(&a.id)).copied()),
-        resets,
-    )
+    let desktop = store.overview.as_ref().and_then(|o| o.usage.get(&a.id)).copied();
+    let known = a.email.as_ref().and_then(|email| store.known_resets.get(email));
+    let in_use = a.open || a.login == Login::SignedIn;
+    model::newest_usage(desktop, cli, known, in_use, cc_same_core::fsx::now_secs())
 }
 fn cli_status(reading: Option<&cc_same_core::cli_usage::Reading>) -> String {
     t(match reading.map(|r| r.status()) {

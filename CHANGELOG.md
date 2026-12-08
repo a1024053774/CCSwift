@@ -3,6 +3,15 @@
 What changed in each version of CC Same. The app shows these notes after it updates, and under
 Settings › Updates.
 
+## Unreleased
+
+### Improved
+
+- **Account rows show the newest usage.** An older CLI reading could hide a newer one from a Desktop
+  session. Live usage now also says when each window resets, in the rows and in the panel, and a
+  window past its reset shows as started over.
+- **The window says that switching accounts syncs your sessions by itself**, with background sync off too.
+
 ## 0.4.0 - 2026-12-08
 
 ### New

@@ -880,7 +880,12 @@ mod tests {
         let accounts = [account(1, "a@example.com"), account(2, "b@example.com")];
         let reading = |resets: [Option<&str>; 2], problem| {
             let mut r = Reading::default();
-            r.usage = Some(cc_same_core::usage::Usage { at: 1., five_hour: Some(5.), weekly: Some(50.) });
+            r.usage = Some(cc_same_core::usage::Usage {
+                at: 1.,
+                five_hour: Some(5.),
+                weekly: Some(50.),
+                ..Default::default()
+            });
             r.resets_at = resets.map(|s| s.map(str::to_owned));
             r.problem = problem;
             r

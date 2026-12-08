@@ -82,21 +82,44 @@ pub fn read_live(paths: &Paths) -> Option<Usage> {
     (usage.five_hour.is_some() || usage.weekly.is_some()).then_some(usage)
 }
 
+/// Unix seconds as RFC 3339, the form the CLI's reset times come in.
+pub fn rfc3339(at: f64) -> Option<String> {
+    chrono::DateTime::from_timestamp(at as i64, 0).map(|t| t.to_rfc3339())
+}
+
 /// An account's last known usage.
-#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Usage {
     /// When it was read (Unix seconds).
     pub at: f64,
     pub five_hour: Option<f64>,
     pub weekly: Option<f64>,
+    /// When the 5-hour and the weekly window reset (Unix seconds). Only the mod's readings say.
+    #[serde(default)]
+    pub resets_at: [Option<f64>; 2],
 }
 
 impl Usage {
-    /// The 5-hour window as it stands at `now`: a reading older than five hours no longer holds,
-    /// and the window has started over (0).
+    /// The window (0: 5-hour, 1: weekly) is known to have reset between the reading and `now`.
+    fn reset_since(&self, window: usize, now: f64) -> bool {
+        self.resets_at[window].is_some_and(|at| self.at < at && at <= now)
+    }
+
+    /// The 5-hour window of the account in use: without a reset time, an old reading cannot say
+    /// how full the window it is filling now is.
+    pub fn five_hour_in_use_at(&self, now: f64) -> Option<f64> {
+        if now - self.at > FIVE_HOURS && !self.reset_since(0, now) {
+            None
+        } else {
+            self.five_hour_at(now)
+        }
+    }
+
+    /// The 5-hour window as it stands at `now`: a reading from before its reset, or older
+    /// than five hours, no longer holds, and the window has started over (0).
     pub fn five_hour_at(&self, now: f64) -> Option<f64> {
-        if now - self.at > FIVE_HOURS {
+        if now - self.at > FIVE_HOURS || self.reset_since(0, now) {
             self.five_hour.map(|_| 0.0)
         } else {
             self.five_hour
@@ -107,6 +130,8 @@ impl Usage {
     pub fn weekly_at(&self, now: f64) -> Option<f64> {
         if now - self.at > WEEK {
             None
+        } else if self.reset_since(1, now) {
+            self.weekly.map(|_| 0.0)
         } else {
             self.weekly
         }
@@ -169,7 +194,10 @@ pub fn latest(samples: &[Sample], owners: &BTreeMap<String, String>) -> BTreeMap
     for s in samples {
         let Some(account) = s.org.as_ref().and_then(|org| owners.get(org)) else { continue };
         if out.get(account).is_none_or(|u| s.at >= u.at) {
-            out.insert(account.clone(), Usage { at: s.at, five_hour: s.five_hour, weekly: s.weekly });
+            out.insert(
+                account.clone(),
+                Usage { at: s.at, five_hour: s.five_hour, weekly: s.weekly, ..Usage::default() },
+            );
         }
     }
     out
@@ -221,7 +249,7 @@ mod tests {
 
     #[test]
     fn an_old_reading_of_the_five_hour_window_has_started_over() {
-        let u = Usage { at: 0.0, five_hour: Some(97.0), weekly: Some(40.0) };
+        let u = Usage { at: 0.0, five_hour: Some(97.0), weekly: Some(40.0), ..Default::default() };
         assert_eq!(u.five_hour_at(3600.0), Some(97.0));
         assert!(!u.exhausted_at(3600.0) && u.load_at(3600.0) == Some(97.0));
         assert_eq!(u.five_hour_at(6.0 * 3600.0), Some(0.0));
@@ -229,8 +257,25 @@ mod tests {
         // A week on, nothing is known any more.
         assert_eq!(u.load_at(8.0 * 86_400.0), Some(0.0));
         assert_eq!(u.weekly_at(8.0 * 86_400.0), None);
-        let full = Usage { at: 0.0, five_hour: Some(30.0), weekly: Some(100.0) };
+        let full = Usage { at: 0.0, five_hour: Some(30.0), weekly: Some(100.0), ..Default::default() };
         assert!(full.exhausted_at(86_400.0));
+    }
+
+    // Fails if a reset is ignored until the reading is hours old, if one the reading already knew
+    // about empties the window, or if files from before the mod said when no longer load.
+    #[test]
+    fn a_window_past_its_reset_has_started_over() {
+        let u =
+            Usage { at: 1000.0, five_hour: Some(96.0), weekly: Some(66.0), resets_at: [Some(1600.0), Some(5000.0)] };
+        assert_eq!((u.five_hour_at(1500.0), u.weekly_at(1500.0)), (Some(96.0), Some(66.0)));
+        assert_eq!((u.five_hour_at(1600.0), u.weekly_at(1600.0)), (Some(0.0), Some(66.0)));
+        assert_eq!((u.five_hour_in_use_at(1500.0), u.five_hour_in_use_at(1600.0)), (Some(96.0), Some(0.0)));
+        assert_eq!(u.weekly_at(5000.0), Some(0.0));
+        let later = Usage { at: 1700.0, ..u };
+        assert_eq!(later.five_hour_at(1800.0), Some(96.0), "read after that reset");
+        let old: Usage = serde_json::from_str(r#"{"at":5.0,"fiveHour":1.0,"weekly":null}"#).unwrap();
+        assert_eq!(old, Usage { at: 5.0, five_hour: Some(1.0), ..Usage::default() });
+        assert_eq!(old.five_hour_in_use_at(6.0 * 3600.0), None, "no telling without a reset time");
     }
 
     #[test]
@@ -252,7 +297,7 @@ mod tests {
             Sample { at: 50.0, org: None, five_hour: Some(99.0), weekly: Some(99.0) },
         ];
         let latest = latest(&samples, &owners);
-        assert_eq!(latest[ADA], Usage { at: 30.0, five_hour: Some(3.0), weekly: Some(4.0) });
+        assert_eq!(latest[ADA], Usage { at: 30.0, five_hour: Some(3.0), weekly: Some(4.0), ..Default::default() });
         assert_eq!(latest[BOB].at, 20.0);
         assert_eq!(orgs_since(&samples, 15.0), BTreeSet::from([ADA_ORG.into(), BOB_ORG.into(), TEAM.into()]));
     }

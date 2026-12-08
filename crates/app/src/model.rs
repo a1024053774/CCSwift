@@ -140,6 +140,32 @@ pub struct PlanUse {
     pub in_use: bool,
 }
 
+/// A Desktop account's usage as it stands at `now`, and when its two windows reset (RFC 3339):
+/// the newer of Desktop's side (the live-usage mod or Claude's record) and the same account's CLI
+/// reading. A reset time the newer one lacks comes from the other, then from the last ones saved.
+pub fn newest_usage(
+    desktop: Option<cc_same_core::usage::Usage>,
+    cli: Option<&cc_same_core::cli_usage::Reading>,
+    known: Option<&[Option<String>; 2]>,
+    in_use: bool,
+    now: f64,
+) -> (Option<cc_same_core::usage::Usage>, [Option<String>; 2]) {
+    let theirs = cli.and_then(|r| r.usage);
+    let cli_newer = theirs.is_some_and(|c| desktop.is_none_or(|d| c.at > d.at));
+    let resets = [0, 1].map(|i| {
+        let ours = desktop.and_then(|d| d.resets_at[i]).and_then(cc_same_core::usage::rfc3339);
+        let theirs = cli.and_then(|r| r.resets_at[i].clone());
+        let newest = if cli_newer { theirs.or(ours) } else { ours.or(theirs) };
+        newest.or_else(|| known.and_then(|k| k[i].clone()))
+    });
+    let usage = if cli_newer { theirs } else { desktop }.map(|u| cc_same_core::usage::Usage {
+        five_hour: if in_use { u.five_hour_in_use_at(now) } else { u.five_hour_at(now) },
+        weekly: u.weekly_at(now),
+        ..u
+    });
+    (usage, resets)
+}
+
 /// How full a plan is.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
 pub enum Fullness {
@@ -152,10 +178,10 @@ pub enum Fullness {
 
 impl PlanUse {
     pub fn of(usage: &cc_same_core::usage::Usage, now: f64, in_use: bool) -> Option<PlanUse> {
-        use cc_same_core::usage::{FIVE_HOURS, FRESH};
+        use cc_same_core::usage::FRESH;
         let percent = |p: f64| p.clamp(0., 999.).round() as u32;
         let age = now - usage.at;
-        let five_hour = if in_use && age > FIVE_HOURS { None } else { usage.five_hour_at(now).map(percent) };
+        let five_hour = if in_use { usage.five_hour_in_use_at(now) } else { usage.five_hour_at(now) }.map(percent);
         let weekly = usage.weekly_at(now).map(percent);
         (five_hour.is_some() || weekly.is_some()).then_some(PlanUse {
             five_hour,
@@ -614,7 +640,12 @@ mod tests {
         // Bob and Cy are in the list (Cy has no session list yet); Ada only has her sessions.
         ov.roster = Roster { version: 1, slots: vec![slot(1, BOB, Some("home")), slot(2, CY, None)] };
         let now = cc_same_core::fsx::now_secs();
-        let read = cc_same_core::usage::Usage { at: now - 60.0, five_hour: Some(97.0), weekly: Some(40.0) };
+        let read = cc_same_core::usage::Usage {
+            at: now - 60.0,
+            five_hour: Some(97.0),
+            weekly: Some(40.0),
+            ..Default::default()
+        };
         ov.usage = [(BOB.to_string(), read)].into();
         let rows = accounts(&ov);
         let shown: Vec<_> = rows.iter().map(|a| (a.name.as_str(), a.number, a.has_lists)).collect();
@@ -631,12 +662,48 @@ mod tests {
         assert_eq!(mood(Some(&ov), false, None), Mood::InSync { sessions: 201, accounts: 2 });
     }
 
+    // Fails if an older CLI reading hides a newer one from a session, the other way round, or if
+    // the reset times do not follow the reading shown. Times checked with `date -u -r`.
+    #[test]
+    fn the_newer_reading_is_shown_with_its_reset_times() {
+        use cc_same_core::{cli_usage::Reading, usage::Usage};
+        let now = 1_796_700_000.0;
+        let session = |age: f64| Usage {
+            at: now - age,
+            five_hour: Some(96.0),
+            weekly: Some(66.0),
+            resets_at: [Some(1_796_709_600.0), None],
+        };
+        let mut cli = Reading::default();
+        cli.usage = Some(Usage { at: now - 600.0, five_hour: Some(80.0), weekly: Some(64.0), ..Default::default() });
+        cli.resets_at = [Some("2026-12-08T05:59:59Z".into()), Some("2026-12-11T00:00:00Z".into())];
+        let shown = |age| newest_usage(Some(session(age)), Some(&cli), None, true, now);
+        let (usage, resets) = shown(60.0);
+        assert_eq!(usage.unwrap().five_hour, Some(96.0));
+        let at = |s: &Option<String>| cc_same_core::cli_usage::reset_time(s.as_deref().unwrap(), 1, now);
+        assert_eq!(at(&resets[0]), at(&Some("2026-12-08T06:00:00Z".into())));
+        assert_eq!(resets[1].as_deref(), Some("2026-12-11T00:00:00Z"), "only the CLI knows this one");
+        let (usage, resets) = shown(1200.0);
+        assert_eq!(usage.unwrap().five_hour, Some(80.0));
+        assert_eq!(resets[0].as_deref(), Some("2026-12-08T05:59:59Z"));
+        // On its own it is shown as it stands now: past its reset, the window has started over.
+        let (usage, _) = newest_usage(Some(session(60.0)), None, None, true, 1_796_709_600.0);
+        assert_eq!((usage.unwrap().five_hour, usage.unwrap().weekly), (Some(0.0), Some(66.0)));
+        let known = [None, Some("2026-12-12T00:00:00Z".to_string())];
+        assert_eq!(newest_usage(Some(session(60.0)), None, Some(&known), true, now).1[1], known[1]);
+    }
+
     #[test]
     fn plan_use_follows_the_windows() {
         let _locale = crate::i18n::TEST_LOCALE.lock().unwrap_or_else(|e| e.into_inner());
         rust_i18n::set_locale("en");
         let now = 1_000_000.0;
-        let read = |age: f64, five_hour, weekly| cc_same_core::usage::Usage { at: now - age, five_hour, weekly };
+        let read = |age: f64, five_hour, weekly| cc_same_core::usage::Usage {
+            at: now - age,
+            five_hour,
+            weekly,
+            ..Default::default()
+        };
         let fresh = PlanUse::of(&read(60.0, Some(12.4), Some(58.0)), now, true).unwrap();
         assert_eq!((fresh.short().as_str(), fresh.fullness()), ("7d 58%", Fullness::Roomy));
         assert!(!fresh.stale && fresh.age().is_none());

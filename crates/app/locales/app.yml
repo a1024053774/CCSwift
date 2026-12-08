@@ -2457,6 +2457,10 @@ _version: 2
   en: "Off · when on, checks every minute; turn off any time"
   zh-CN: "已关闭 · 打开后每分钟在后台检查一次，随时可关"
 
+"ui.autoSwitch":
+  en: "Switching accounts syncs by itself · turn on to check every minute too"
+  zh-CN: "切换账号时会自动同步 · 打开后平时也每分钟检查一次"
+
 "ui.autoOnText":
   en: "On · checks every minute in the background"
   zh-CN: "已开启 · 每分钟在后台检查一次"

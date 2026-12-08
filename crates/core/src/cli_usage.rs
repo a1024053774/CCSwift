@@ -168,7 +168,7 @@ fn parse(bytes: &[u8], at: f64) -> Result<Reading, Problem> {
         percent.as_f64().filter(|n| n.is_finite() && *n >= 0.0).map(Some).ok_or(Problem::Unavailable)
     };
     Ok(Reading {
-        usage: Some(Usage { at, five_hour: window("five_hour")?, weekly: window("seven_day")? }),
+        usage: Some(Usage { at, five_hour: window("five_hour")?, weekly: window("seven_day")?, ..Default::default() }),
         resets_at: ["five_hour", "seven_day"].map(|key| data[key]["resets_at"].as_str().map(str::to_owned)),
         ..Reading::default()
     })
@@ -232,7 +232,7 @@ mod tests {
         cache.refresh_with(&accounts, |_| {
             calls += 1;
             Ok(Reading {
-                usage: Some(Usage { at: 100.0, five_hour: Some(12.0), weekly: Some(34.0) }),
+                usage: Some(Usage { at: 100.0, five_hour: Some(12.0), weekly: Some(34.0), ..Default::default() }),
                 ..Reading::default()
             })
         });
@@ -253,7 +253,10 @@ mod tests {
         });
         assert_eq!(calls, 3, "failed requests must also be throttled");
         let entry = &cache.readings[&2];
-        assert_eq!(entry.usage, Some(Usage { at: 100.0, five_hour: Some(12.0), weekly: Some(34.0) }));
+        assert_eq!(
+            entry.usage,
+            Some(Usage { at: 100.0, five_hour: Some(12.0), weekly: Some(34.0), ..Default::default() })
+        );
         assert_eq!(entry.problem, Some(Problem::Unavailable));
     }
 
@@ -289,7 +292,10 @@ mod tests {
     fn response_percentages_and_nullable_windows() {
         let result = parse(br#"{"five_hour":{"utilization":12.5},"seven_day":{"utilization":64}}"#, 123.).unwrap();
         assert_eq!(result.status(), "Valid");
-        assert_eq!(result.usage.unwrap(), Usage { at: 123., five_hour: Some(12.5), weekly: Some(64.) });
+        assert_eq!(
+            result.usage.unwrap(),
+            Usage { at: 123., five_hour: Some(12.5), weekly: Some(64.), ..Default::default() }
+        );
         assert_eq!(
             parse(br#"{"five_hour":{"utilization":null},"seven_day":null}"#, 1.).unwrap().usage.unwrap().five_hour,
             None

@@ -1,6 +1,7 @@
 import { expect, test } from 'claude-code/testing'
 
-const LIMITS = [{ kind: 'five_hour', percentUsed: 34.5 }, { kind: 'seven_day', percentUsed: 21 }]
+// 2026-12-08T06:00:00Z is 1796709600 in Unix seconds (`date -u -r 1796709600`).
+const LIMITS = [{ kind: 'seven_day', percentUsed: 21 }, { kind: 'five_hour', percentUsed: 34.5, resetsAt: '2026-12-08T06:00:00Z' }]
 
 for (const [name, entrypoint, changed, rateLimits, written] of [
   ['an answer in Desktop is passed on', 'claude-desktop', ['cost'], LIMITS, [34.5, 21]],
@@ -21,7 +22,7 @@ for (const [name, entrypoint, changed, rateLimits, written] of [
     if (!written) return expect(files).toEqual([])
     expect(files[0]?.path).toBe('/Users/ada/Library/Application Support/cc-same/live-usage.json')
     const { at, ...used } = JSON.parse(files[0]?.text ?? "")
-    expect(used).toEqual({ fiveHour: written[0], weekly: written[1] })
+    expect(used).toEqual({ fiveHour: written[0], weekly: written[1], resetsAt: [1796709600, null] })
     expect(Math.abs(Date.now() - at) < 60_000).toBe(true)
   })
 }
