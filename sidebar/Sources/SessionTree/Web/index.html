@@ -1,0 +1,703 @@
+<!doctype html>
+<html lang="zh-Hans">
+<head>
+<meta charset="utf-8">
+<meta name="color-scheme" content="light dark">
+<title>Session Tree</title>
+<style>
+/* A binder on the edge of Claude's window. The outer edge carries one coloured index tab per
+   group, like the tabs of a ring binder; the pages inside stay quiet: system type on the
+   macOS sidebar material, a small colour rail per group, monogram squares for projects,
+   and status that only speaks up when something needs you. Folded, only the tabs remain. */
+:root {
+  color-scheme: light dark;
+  --ink: light-dark(rgb(0 0 0 / .86), rgb(255 255 255 / .9));
+  --ink-2: light-dark(rgb(0 0 0 / .55), rgb(255 255 255 / .56));
+  --ink-3: light-dark(rgb(0 0 0 / .32), rgb(255 255 255 / .32));
+  --fill: light-dark(rgb(0 0 0 / .05), rgb(255 255 255 / .07));
+  --fill-2: light-dark(rgb(0 0 0 / .08), rgb(255 255 255 / .11));
+  --line: light-dark(rgb(0 0 0 / .08), rgb(255 255 255 / .09));
+  --page: light-dark(rgb(255 255 255 / .38), rgb(30 30 30 / .32));
+  --run: #30b85a;
+  --ask: #f2780c;
+  --unread: #0a84ff;
+  --f: -apple-system, BlinkMacSystemFont, "SF Pro Text", "PingFang SC", sans-serif;
+  --mono: ui-monospace, "SF Mono", Menlo, monospace;
+  --ease: cubic-bezier(.2, .8, .2, 1);
+  --tabs: 40px;
+}
+* { box-sizing: border-box; }
+html, body { margin: 0; height: 100%; background: transparent; }
+body {
+  font: 13px/1.35 var(--f); color: var(--ink); -webkit-font-smoothing: antialiased;
+  -webkit-user-select: none; user-select: none; overflow: hidden; cursor: default;
+}
+button { font: inherit; color: inherit; background: none; border: 0; padding: 0; cursor: default; text-align: left; }
+:focus-visible { outline: 2px solid -webkit-focus-ring-color; outline-offset: -2px; border-radius: 6px; }
+
+/* ---------- binder: tabs column + pages ---------- */
+.binder { position: absolute; inset: 0; display: flex; }
+body.left .binder { flex-direction: row-reverse; }
+.pages { flex: 1; min-width: 0; display: flex; flex-direction: column; background: var(--page); }
+body.right .pages { border-right: 1px solid var(--line); }
+body.left .pages { border-left: 1px solid var(--line); }
+body.folded .pages { display: none; }
+
+.tabs {
+  width: var(--tabs); flex: none; display: flex; flex-direction: column; align-items: center;
+  gap: 6px; padding: 10px 0 10px; overflow-y: auto; scrollbar-width: none;
+}
+.tabs::-webkit-scrollbar { display: none; }
+.tab {
+  position: relative; width: 24px; min-height: 54px; border-radius: 7px; padding: 9px 0;
+  background: var(--c); color: var(--on); display: flex; align-items: center; justify-content: center;
+  font: 600 11px/1 var(--f); letter-spacing: .04em;
+  writing-mode: vertical-rl; text-orientation: mixed;
+  box-shadow: inset 0 0 0 .5px rgb(0 0 0 / .12), 0 1px 2px rgb(0 0 0 / .12);
+  opacity: .72; transition: opacity .2s, translate .25s var(--ease), width .25s var(--ease);
+}
+.tab:hover { opacity: .95; }
+.tab.on { opacity: 1; width: 28px; }
+body.right .tab.on { translate: -2px 0; }
+body.left .tab.on { translate: 2px 0; }
+.tab.drop { opacity: 1; outline: 2px solid var(--c); outline-offset: 2px; }
+.tab .badge {
+  writing-mode: horizontal-tb; position: absolute; top: -5px; right: -6px; min-width: 15px; height: 15px; padding: 0 4px;
+  border-radius: 8px; background: var(--ask); color: #fff; font: 600 9.5px/15px var(--f); text-align: center;
+  box-shadow: 0 0 0 1.5px light-dark(#f4f4f4, #2a2a2a);
+}
+.tab.unfiled { background: transparent; color: var(--ink-2); box-shadow: inset 0 0 0 1px var(--ink-3); }
+.tabs .spacer { flex: 1; }
+.tabtool { width: 26px; height: 26px; border-radius: 7px; display: grid; place-items: center; color: var(--ink-2); flex: none; }
+.tabtool:hover { background: var(--fill-2); color: var(--ink); }
+.tabtool svg { width: 15px; height: 15px; }
+.tabtool.lang { font: 600 10.5px/1 var(--f); }
+.rings { display: grid; gap: 8px; padding-top: 6px; margin-top: 2px; border-top: 1px solid var(--line); width: 30px; justify-items: center; }
+.ring { position: relative; width: 28px; height: 38px; display: grid; justify-items: center; }
+.ring svg { width: 28px; height: 28px; }
+.ring .track { fill: none; stroke: var(--fill-2); stroke-width: 3; }
+.ring .bar { fill: none; stroke-width: 3; stroke-linecap: round; transition: stroke-dasharray .4s var(--ease); }
+.ring .pct { position: absolute; top: 0; left: 0; width: 28px; height: 28px; display: grid; place-items: center; font: 600 9px/1 var(--f); color: var(--ink); font-variant-numeric: tabular-nums; }
+.ring .lbl { font: 500 9px/1 var(--mono); color: var(--ink-3); margin-top: 1px; }
+.ring.stale { opacity: .5; }
+
+/* ---------- top of the pages ---------- */
+.top { padding: 10px 10px 8px; display: grid; gap: 8px; border-bottom: 1px solid var(--line); }
+.searchbox { display: flex; align-items: center; gap: 6px; height: 28px; padding: 0 8px; border-radius: 8px; background: var(--fill); }
+.searchbox svg { width: 13px; height: 13px; color: var(--ink-3); flex: none; }
+.searchbox input {
+  flex: 1; min-width: 0; border: 0; outline: 0; background: none; color: var(--ink); font: inherit;
+  -webkit-user-select: text; user-select: text;
+}
+.searchbox input::placeholder { color: var(--ink-3); }
+.seg { display: grid; grid-template-columns: repeat(3, 1fr); padding: 2px; border-radius: 8px; background: var(--fill); }
+.seg button { height: 22px; border-radius: 6px; display: flex; align-items: center; justify-content: center; gap: 5px; font-size: 11.5px; color: var(--ink-2); }
+.seg button[aria-pressed="true"] { background: light-dark(#fff, rgb(255 255 255 / .14)); color: var(--ink); box-shadow: 0 1px 2px rgb(0 0 0 / .12); }
+.seg .n { font: 10.5px var(--mono); color: var(--ink-3); }
+.hint { margin: 0; font-size: 11.5px; color: var(--ink-2); display: flex; gap: 6px; }
+.hint button { color: var(--unread); }
+
+/* ---------- list ---------- */
+.list { flex: 1; overflow-y: auto; padding: 0 6px 14px; scroll-behavior: smooth; }
+@media (prefers-reduced-motion: reduce) { .list { scroll-behavior: auto; } }
+.grp { position: relative; margin-bottom: 4px; }
+.grp.drop { background: color-mix(in oklab, var(--c) 12%, transparent); border-radius: 10px; }
+.ghead {
+  position: sticky; top: 0; z-index: 2; display: flex; align-items: center; gap: 7px; width: 100%; height: 28px;
+  padding: 0 8px; background: light-dark(rgb(246 246 246 / .92), rgb(40 40 40 / .92)); backdrop-filter: blur(8px);
+  font-size: 11.5px; font-weight: 600; color: var(--ink-2); letter-spacing: .01em; border-radius: 6px;
+}
+.ghead:hover { color: var(--ink); }
+.ghead .sq { width: 8px; height: 8px; border-radius: 2.5px; background: var(--c); flex: none; }
+.gname { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.grp.sub > .ghead { position: static; background: none; backdrop-filter: none; padding-left: 14px; font-weight: 550; height: 24px; }
+.grp.sub > .ghead .sq { border-radius: 50%; }
+.chev { width: 10px; height: 10px; color: var(--ink-3); flex: none; transition: rotate .18s var(--ease); }
+.closed > .ghead .chev { rotate: -90deg; }
+.closed > .body { display: none; }
+.meta { display: inline-flex; align-items: center; gap: 5px; font: 10.5px var(--mono); color: var(--ink-3); flex: none; }
+
+/* one project = one message row */
+.proj { border-radius: 9px; margin: 1px 0; }
+.proj.open { background: var(--fill); }
+.proj.dragging { opacity: .4; }
+.prow { display: grid; grid-template-columns: 26px minmax(0, 1fr) auto; column-gap: 9px; row-gap: 1px; width: 100%; padding: 7px 8px; border-radius: 9px; align-items: center; }
+.prow:hover { background: var(--fill); }
+.proj.open > .prow:hover { background: var(--fill-2); }
+.mono {
+  grid-row: span 2; width: 26px; height: 26px; border-radius: 7px; display: grid; place-items: center;
+  background: var(--pc); color: var(--pon); font: 700 12px/1 var(--f); text-transform: uppercase;
+  box-shadow: inset 0 0 0 .5px rgb(0 0 0 / .1);
+}
+.pname { font-weight: 600; font-size: 13px; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ptime { font: 10.5px var(--mono); color: var(--ink-3); justify-self: end; font-variant-numeric: tabular-nums; }
+.preview { display: flex; align-items: center; gap: 5px; min-width: 0; font-size: 12px; color: var(--ink-2); }
+.preview .pt { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.preview .rest { color: var(--ink-3); flex: none; }
+.proj.hot .preview { color: var(--ink); }
+.pbadge { justify-self: end; display: inline-flex; gap: 4px; }
+.pill { font: 600 10px/16px var(--f); min-width: 16px; text-align: center; padding: 0 5px; border-radius: 8px; flex: none; }
+.pill.ask { background: var(--ask); color: #fff; }
+.pill.unread { background: var(--unread); color: #fff; }
+.pill.run { background: color-mix(in oklab, var(--run) 20%, transparent); color: var(--run); }
+
+.sess { padding: 0 6px 6px 43px; }
+.s { display: flex; align-items: center; gap: 8px; width: 100%; min-height: 25px; padding: 2px 6px 2px 20px; border-radius: 6px; position: relative; }
+.s:hover { background: var(--fill-2); }
+.s .t { flex: 1; min-width: 0; font-size: 12px; color: var(--ink-2); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.s.running .t, .s.asking .t, .s.unread .t { color: var(--ink); }
+.s.asking .t, .s.unread .t { font-weight: 600; }
+.s time { font: 10.5px var(--mono); color: var(--ink-3); flex: none; font-variant-numeric: tabular-nums; }
+.st { position: absolute; left: 4px; top: 50%; translate: 0 -50%; width: 12px; height: 12px; display: grid; place-items: center; }
+.preview .st { position: static; translate: none; }
+.st i { display: block; width: 7px; height: 7px; border-radius: 50%; }
+.st.asking i { background: var(--ask); }
+.st.unread i { background: var(--unread); }
+.st.idle i { width: 4px; height: 4px; background: var(--ink-3); }
+.st.running i { width: 10px; height: 10px; border: 1.6px solid color-mix(in oklab, var(--run) 28%, transparent); border-top-color: var(--run); }
+@media (prefers-reduced-motion: no-preference) { .st.running i { animation: turn .9s linear infinite; } }
+@keyframes turn { to { rotate: 360deg; } }
+.more { padding-left: 26px; font-size: 11.5px; color: var(--ink-3); height: 22px; }
+.more:hover { color: var(--ink-2); }
+
+/* the inbox above the groups: what needs you, then what is running */
+.inbox { padding: 6px 0 4px; display: grid; gap: 2px; }
+.ihead { display: flex; align-items: center; gap: 6px; height: 24px; padding: 0 8px; font-size: 11.5px; font-weight: 600; color: var(--ink-2); }
+.ihead .n { font: 10.5px var(--mono); color: var(--ink-3); }
+.irow { display: grid; grid-template-columns: 18px minmax(0, 1fr) auto; column-gap: 8px; align-items: center; width: 100%; padding: 5px 8px; border-radius: 8px; }
+.irow:hover { background: var(--fill); }
+.irow.asking { background: color-mix(in oklab, var(--ask) 9%, transparent); }
+.irow.asking:hover { background: color-mix(in oklab, var(--ask) 15%, transparent); }
+.irow .mono { grid-row: span 2; width: 18px; height: 18px; border-radius: 5px; font-size: 9.5px; }
+.irow .it { font-size: 12.5px; font-weight: 600; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.irow.running .it { font-weight: 500; }
+.irow .isub { display: flex; align-items: center; gap: 5px; font-size: 11px; color: var(--ink-3); min-width: 0; }
+.irow .isub span:last-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.irow .isub .st { position: static; translate: none; width: 10px; height: 10px; }
+.irow .isub .st i { width: 6px; height: 6px; }
+.irow .isub .st.running i { width: 9px; height: 9px; }
+.irow time { grid-row: span 2; font: 10.5px var(--mono); color: var(--ink-3); }
+.divider { height: 1px; background: var(--line); margin: 6px 8px 2px; }
+
+.newgroup { margin: 8px 6px 0; height: 30px; border-radius: 8px; width: calc(100% - 12px); color: var(--ink-3); border: 1px dashed var(--ink-3); display: flex; align-items: center; justify-content: center; gap: 6px; }
+.newgroup:hover { color: var(--ink); border-color: var(--ink-2); }
+.empty { color: var(--ink-2); text-align: center; padding: 40px 18px; font-size: 12px; line-height: 1.6; }
+.rename {
+  flex: 1; min-width: 0; height: 22px; border: 0; border-radius: 5px; outline: 2px solid -webkit-focus-ring-color;
+  background: light-dark(#fff, #1e1e1e); color: var(--ink); font: 650 13px var(--f); padding: 0 6px;
+  -webkit-user-select: text; user-select: text;
+}
+.toast {
+  position: fixed; left: 50%; bottom: 14px; translate: -50% 8px; opacity: 0; pointer-events: none;
+  background: light-dark(rgb(0 0 0 / .82), rgb(255 255 255 / .9)); color: light-dark(#fff, #111);
+  font-size: 12px; padding: 6px 12px; border-radius: 14px; transition: opacity .2s, translate .2s var(--ease);
+}
+.toast.on { opacity: 1; translate: -50% 0; }
+.grip { position: absolute; top: 0; bottom: 0; width: 5px; cursor: ew-resize; z-index: 3; }
+body.right .grip { left: 0; } body.left .grip { right: 0; }
+body.folded .grip { display: none; }
+</style>
+</head>
+<body class="right">
+<div class="binder">
+  <main class="pages" id="pages">
+    <div class="top">
+      <label class="searchbox"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"><circle cx="7" cy="7" r="4.6"/><path d="M10.4 10.4L14 14"/></svg><input id="search" type="search" autocomplete="off" spellcheck="false"></label>
+      <div class="seg" id="seg" role="group"></div>
+      <p class="hint" id="hint" hidden></p>
+    </div>
+    <div class="list" id="list"></div>
+  </main>
+  <nav class="tabs" id="tabs"></nav>
+</div>
+<div class="grip" id="grip"></div>
+<div class="toast" id="toast" role="status"></div>
+
+<script>
+"use strict";
+const STR = {
+  zh: {
+    search: "搜索会话或项目", needsYou: "需要你", runningNow: "正在跑", all: "全部", running: "运行中", todo: "等你",
+    asking: "在问你", unread: "未读", unfiled: "未分组", scratch: "临时对话", yesterday: "昨天", untitled: "(未命名)",
+    showMore: n => `显示其余 ${n} 条`, andMore: n => `还有 ${n} 条`, showLess: "收起", newGroup: "新建父组", newSub: "新子组", newTop: "新父组",
+    rename: "重命名", addChild: "新建子组", color: "颜色", custom: "自定义…", follow: "跟随文件夹",
+    up: "上移", down: "下移", remove: "删除组", moveTo: "移动到", open: "打开会话",
+    copyLink: "复制链接", copyId: "复制会话 ID", copyPath: "复制项目路径", reveal: "在访达中显示", copied: "已复制",
+    refresh: "刷新", side: "换到另一侧", fold: "收起面板", unfold: "展开面板", more: "更多",
+    dockLeft: "贴到左侧", dockRight: "贴到右侧", lang: "English",
+    fiveHour: "5 小时额度", weekly: "7 天额度", usageTip: (n, p, t) => `${n}已用 ${p}% · 更新于 ${t}`, usageStale: "（Claude 最近没有刷新，右键菜单栏里的 Claude 图标可让它更新）",
+    noIndex: "没有找到 Claude 的本地会话记录。打开过一次 Claude 桌面端后再来。", noMatch: "没有符合条件的会话",
+    axHint: "允许辅助功能后，面板会跟着 Claude 窗口移动。", axAllow: "去允许",
+  },
+  en: {
+    search: "Search sessions or projects", needsYou: "Needs you", runningNow: "Running now", all: "All", running: "Running", todo: "For you",
+    asking: "Asking", unread: "Unread", unfiled: "Unfiled", scratch: "Scratch chats", yesterday: "Yesterday", untitled: "(untitled)",
+    showMore: n => `Show ${n} more`, andMore: n => `${n} more`, showLess: "Show fewer", newGroup: "New group", newSub: "New subgroup", newTop: "New group",
+    rename: "Rename", addChild: "New subgroup", color: "Colour", custom: "Custom…", follow: "Same as folder",
+    up: "Move up", down: "Move down", remove: "Delete group", moveTo: "Move to", open: "Open session",
+    copyLink: "Copy link", copyId: "Copy session ID", copyPath: "Copy project path", reveal: "Show in Finder", copied: "Copied",
+    refresh: "Refresh", side: "Move to the other side", fold: "Fold panel", unfold: "Open panel", more: "More",
+    dockLeft: "Dock left", dockRight: "Dock right", lang: "中文",
+    fiveHour: "5-hour limit", weekly: "Weekly limit", usageTip: (n, p, t) => `${n}: ${p}% used · updated ${t}`, usageStale: " (Claude hasn't refreshed lately; right-click its menu bar icon to update)",
+    noIndex: "Can't find Claude's local sessions. Open Claude's desktop app once, then come back.", noMatch: "No sessions match",
+    axHint: "Allow Accessibility and the panel moves with Claude's window.", axAllow: "Allow",
+  },
+};
+const SWATCHES = [["红","Red","#ef4444"],["橙","Orange","#f97316"],["琥珀","Amber","#f59e0b"],["黄","Yellow","#eab308"],["青柠","Lime","#84cc16"],["绿","Green","#22c55e"],["青","Teal","#14b8a6"],["天蓝","Sky","#0ea5e9"],["蓝","Blue","#3b82f6"],["靛","Indigo","#6366f1"],["紫","Purple","#a855f7"],["粉","Pink","#ec4899"],["玫红","Rose","#f43f5e"],["棕","Brown","#a16207"],["灰","Grey","#8e8e93"]];
+const LAYOUT = [["Work","#3b82f6"],["Research","#a855f7"],["Dev","#22c55e"],["Other","#8e8e93"]];
+const NONE = "_none", SCRATCH = "~scratch", SHOWN = 5;
+
+let data = { rows: [], config: null, settings: { side: "right", collapsed: false }, systemLang: "zh", canFollow: true, now: Date.now() };
+const ui = { filter: "all", query: "", expanded: new Set(), renaming: null, inView: null };
+const post = m => window.webkit?.messageHandlers?.st?.postMessage(m);
+const lang = () => (data.config && data.config.lang) || data.systemLang || "zh";
+const L = () => STR[lang()];
+const esc = s => String(s ?? "").replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
+const projectKey = cwd => cwd.includes("/scratch-workspaces/") ? SCRATCH : cwd.replace(/\/\.claude\/worktrees\/[^/]+.*$/, "").replace(/\/+$/, "");
+const baseName = k => k === SCRATCH ? L().scratch : (k.split("/").filter(Boolean).pop() || k);
+/** White or near-black text, whichever reads better on the colour. */
+function onColor(hex) {
+  const v = parseInt(hex.replace("#", "").padEnd(6, "0").slice(0, 6), 16);
+  const lum = c => { c /= 255; return c <= .03928 ? c / 12.92 : ((c + .055) / 1.055) ** 2.4; };
+  const l = .2126 * lum(v >> 16 & 255) + .7152 * lum(v >> 8 & 255) + .0722 * lum(v & 255);
+  return l > .45 ? "rgb(0 0 0 / .78)" : "#fff";
+}
+
+/* ---------- config (the same file the Mod used) ---------- */
+function config() {
+  return { folders: [], projectFolder: {}, projectColor: {}, sessionFolder: {}, collapsedProjects: [], ...(data.config || {}) };
+}
+function save(change) {
+  const next = change(structuredClone(config()));
+  data.config = next;
+  post({ type: "saveConfig", config: next });
+  render();
+}
+function ensureLayout() {
+  if (data.config && data.config.layout === 2) return;
+  save(c => {
+    const t = Date.now();
+    LAYOUT.forEach(([name, color], i) => { if (!c.folders.some(f => f.name.toLowerCase() === name.toLowerCase())) c.folders.push({ id: `f-${t}-${i}`, name, color, collapsed: false }); });
+    c.layout = 2; return c;
+  });
+}
+
+/* ---------- dates ---------- */
+const pad = n => String(n).padStart(2, "0");
+function when(ms) {
+  if (!ms) return "";
+  const d = new Date(ms), now = new Date(data.now);
+  const start = new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime();
+  const hm = `${pad(d.getHours())}:${pad(d.getMinutes())}`;
+  if (ms >= start) return hm;
+  if (ms >= start - 864e5) return `${L().yesterday} ${hm}`;
+  const md = `${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+  return d.getFullYear() === now.getFullYear() ? md : `${d.getFullYear()}-${md}`;
+}
+
+/* ---------- model ---------- */
+const isTodo = s => s === "asking" || s === "unread";
+function model() {
+  const c = config();
+  const known = id => id && c.folders.some(f => f.id === id) ? id : undefined;
+  const rows = data.rows.map(r => ({ ...r, project: projectKey(r.cwd || "?") }));
+  const projectFolderOf = k => known(c.projectFolder[k]) || NONE;
+  const folderOf = r => known(c.sessionFolder[r.id]) || projectFolderOf(r.project);
+  const q = ui.query.trim().toLowerCase();
+  const filtering = ui.filter !== "all" || q !== "";
+  const pass = r => (ui.filter === "all" || (ui.filter === "running" ? r.status === "running" : isTodo(r.status))) &&
+    (!q || (r.title || "").toLowerCase().includes(q) || baseName(r.project).toLowerCase().includes(q));
+  const visible = rows.filter(pass);
+  const projectsIn = fid => {
+    const m = new Map();
+    for (const r of visible) if (folderOf(r) === fid) m.set(r.project, [...(m.get(r.project) || []), r]);
+    for (const l of m.values()) l.sort((a, b) => b.lastActivityAt - a.lastActivityAt);
+    return [...m.entries()].sort((a, b) => b[1][0].lastActivityAt - a[1][0].lastActivityAt);
+  };
+  const children = pid => c.folders.filter(f => (f.parentId || undefined) === pid);
+  const allRowsIn = fid => rows.filter(r => folderOf(r) === fid).concat(...children(fid).map(k => allRowsIn(k.id)));
+  const tally = fid => {
+    const own = projectsIn(fid), kids = children(fid).map(f => tally(f.id));
+    const rs = own.flatMap(([, r]) => r);
+    return {
+      projects: own.length + kids.reduce((n, k) => n + k.projects, 0),
+      running: rs.filter(r => r.status === "running").length + kids.reduce((n, k) => n + k.running, 0),
+      todo: rs.filter(r => isTodo(r.status)).length + kids.reduce((n, k) => n + k.todo, 0),
+    };
+  };
+  return { c, rows, projectFolderOf, folderOf, projectsIn, children, tally, allRowsIn, filtering };
+}
+
+/* ---------- render ---------- */
+const CHEV = '<svg class="chev" viewBox="0 0 10 10" aria-hidden="true"><path d="M2.5 3.8L5 6.3l2.5-2.5" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg>';
+function metaHTML(n) {
+  return `<span class="meta">${n.running ? `<span class="pill run">${n.running}</span>` : ""}${n.todo ? `<span class="pill ask">${n.todo}</span>` : ""}</span>`;
+}
+const RANK = { asking: 0, unread: 1, running: 2, idle: 3 };
+function sessionHTML(r) {
+  const label = r.status === "asking" ? L().asking : r.status === "unread" ? L().unread : r.status === "running" ? L().running : "";
+  return `<button type="button" class="s ${r.status}" data-open="${esc(r.id)}" data-session="${esc(r.id)}" draggable="true" title="${esc((r.title || L().untitled) + (label ? " · " + label : ""))}">
+    <span class="st ${r.status}" aria-hidden="true"><i></i></span><span class="t">${esc(r.title || L().untitled)}</span>
+    <time>${r.status === "running" ? L().running : when(r.lastActivityAt)}</time></button>`;
+}
+function projectHTML(M, folder, key, rows) {
+  const color = M.c.projectColor[key] || folder.color;
+  const open = M.filtering || ui.expanded.has(key);
+  const all = ui.expanded.has("all:" + key);
+  const shown = all ? rows : rows.slice(0, 8);
+  const lead = [...rows].sort((a, b) => RANK[a.status] - RANK[b.status] || b.lastActivityAt - a.lastActivityAt)[0];
+  const ask = rows.filter(r => r.status === "asking").length, unread = rows.filter(r => r.status === "unread").length;
+  const run = rows.filter(r => r.status === "running").length;
+  const name = baseName(key);
+  const letter = [...name.replace(/^[^\p{L}\p{N}]+/u, "")][0] || "•";
+  const hot = lead.status !== "idle";
+  const rest = rows.length - 1;
+  return `<div class="proj ${open ? "open" : ""} ${hot ? "hot" : ""}" style="--pc:${color};--pon:${onColor(color)}" data-project="${esc(key)}" draggable="true">
+    <button type="button" class="prow" data-toggle-project="${esc(key)}" aria-expanded="${open}" title="${esc(key)}">
+      <span class="mono" aria-hidden="true">${esc(letter)}</span>
+      <span class="pname">${esc(name)}</span>
+      <span class="ptime">${lead.status === "running" ? "" : when(rows[0].lastActivityAt)}</span>
+      <span class="preview"><span class="st ${lead.status}" aria-hidden="true"><i></i></span><span class="pt">${esc(lead.title || L().untitled)}</span>${rest > 0 ? `<span class="rest">· ${L().andMore(rest)}</span>` : ""}</span>
+      <span class="pbadge">${run ? `<span class="pill run">${run}</span>` : ""}${unread ? `<span class="pill unread">${unread}</span>` : ""}${ask ? `<span class="pill ask">${ask}</span>` : ""}</span>
+    </button>
+    ${open ? `<div class="sess">${shown.map(sessionHTML).join("")}${rows.length > 8 && !M.filtering ? `<button type="button" class="more" data-all="${esc(key)}">${all ? L().showLess : L().showMore(rows.length - 8)}</button>` : ""}</div>` : ""}
+  </div>`;
+}
+function groupHTML(M, f, isSub) {
+  const n = M.tally(f.id);
+  if (M.filtering && !n.projects) return "";
+  const closed = !M.filtering && f.collapsed;
+  const name = ui.renaming === f.id ? `<input class="rename" data-rename="${f.id}" value="${esc(f.name)}" maxlength="80">` : `<span class="gname">${esc(f.name)}</span>`;
+  return `<section class="grp ${isSub ? "sub" : ""} ${closed ? "closed" : ""}" style="--c:${f.color}" data-zone="${f.id}" id="g-${f.id}">
+    <button type="button" class="ghead" data-group="${f.id}" data-toggle-group="${f.id}" aria-expanded="${!closed}"><span class="sq" aria-hidden="true"></span>${name}<span class="meta">${n.projects}</span>${CHEV}</button>
+    <div class="body">${M.children(f.id).map(k => groupHTML(M, k, true)).join("")}${M.projectsIn(f.id).map(([k, rows]) => projectHTML(M, f, k, rows)).join("")}</div></section>`;
+}
+function inboxHTML(M) {
+  const S = L();
+  const colorOf = r => {
+    const fid = M.folderOf(r);
+    return M.c.projectColor[r.project] || M.c.folders.find(f => f.id === fid)?.color || "#8e8e93";
+  };
+  const row = r => {
+    const name = baseName(r.project), color = colorOf(r);
+    const letter = [...name.replace(/^[^\p{L}\p{N}]+/u, "")][0] || "•";
+    const label = r.status === "asking" ? S.asking : r.status === "unread" ? S.unread : S.running;
+    return `<button type="button" class="irow ${r.status}" data-open="${esc(r.id)}" data-session="${esc(r.id)}" draggable="true" title="${esc(r.title || S.untitled)}">
+      <span class="mono" style="--pc:${color};--pon:${onColor(color)}" aria-hidden="true">${esc(letter)}</span>
+      <span class="it">${esc(r.title || S.untitled)}</span>
+      <time>${r.status === "running" ? "" : when(r.lastActivityAt)}</time>
+      <span class="isub"><span class="st ${r.status}" aria-hidden="true"><i></i></span><span>${esc(label)} · ${esc(name)}</span></span></button>`;
+  };
+  const todo = M.rows.filter(r => isTodo(r.status)).sort((a, b) => RANK[a.status] - RANK[b.status] || b.lastActivityAt - a.lastActivityAt);
+  const running = M.rows.filter(r => r.status === "running").sort((a, b) => b.lastActivityAt - a.lastActivityAt);
+  if (!todo.length && !running.length) return "";
+  return `<div class="inbox">
+    ${todo.length ? `<div class="ihead">${S.needsYou}<span class="n">${todo.length}</span></div>${todo.map(row).join("")}` : ""}
+    ${running.length ? `<div class="ihead">${S.runningNow}<span class="n">${running.length}</span></div>${running.map(row).join("")}` : ""}
+  </div><div class="divider"></div>`;
+}
+function tabsHTML(M) {
+  const S = L(), side = data.settings.side;
+  const tool = (id, title, path) => `<button type="button" class="tabtool" id="${id}" title="${title}" aria-label="${title}"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">${path}</svg></button>`;
+  const foldPath = (side === "right") === !data.settings.collapsed ? '<path d="M6 3.5L10.5 8 6 12.5"/>' : '<path d="M10 3.5L5.5 8l4.5 4.5"/>';
+  const tops = M.children(undefined);
+  const unfiled = M.projectsIn(NONE).length || M.rows.some(r => M.folderOf(r) === NONE);
+  return tool("fold", data.settings.collapsed ? S.unfold : S.fold, foldPath)
+    + tops.map(f => {
+      const n = M.tally(f.id);
+      return `<button type="button" class="tab ${ui.inView === f.id ? "on" : ""}" style="--c:${f.color};--on:${onColor(f.color)}" data-tab="${f.id}" data-zone="${f.id}" title="${esc(f.name)}">${esc(f.name)}${n.todo ? `<span class="badge">${n.todo}</span>` : ""}</button>`;
+    }).join("")
+    + (unfiled ? `<button type="button" class="tab unfiled ${ui.inView === NONE ? "on" : ""}" style="--c:#8e8e93" data-tab="${NONE}" data-zone="${NONE}" title="${S.unfiled}">${S.unfiled}</button>` : "")
+    + `<span class="spacer"></span>`
+    + tool("addgroup", S.newGroup, '<path d="M8 3.2v9.6M3.2 8h9.6"/>')
+    + tool("swapside", side === "left" ? S.dockRight : S.dockLeft, '<path d="M4.5 4.5L2 7l2.5 2.5M11.5 6.5L14 9l-2.5 2.5M2 7h8M6 9h8"/>')
+    + `<button type="button" class="tabtool lang" id="lang" title="${S.lang}" aria-label="${S.lang}">${lang() === "zh" ? "EN" : "中"}</button>`
+    + tool("refresh", S.refresh, '<path d="M13.2 8a5.2 5.2 0 1 1-1.5-3.7M13.2 2.6v2.8h-2.8"/>')
+    + ringsHTML();
+}
+/** The 5-hour and weekly plan usage as two rings; colour by how much is used. */
+function ringsHTML() {
+  const u = data.usage, S = L();
+  if (!u) return "";
+  const stale = data.now - u.at > 30 * 60e3;
+  const ring = (pct, label, name) => {
+    if (pct == null) return "";
+    const p = Math.max(0, Math.min(100, Math.round(pct)));
+    const color = p >= 90 ? "#e5484d" : p >= 70 ? "#f2780c" : p >= 50 ? "#d4a514" : "#30b85a";
+    const r = 11, c = 2 * Math.PI * r, dash = (p / 100) * c;
+    const tip = S.usageTip(name, p, when(u.at)) + (stale ? S.usageStale : "");
+    return `<div class="ring ${stale ? "stale" : ""}" title="${esc(tip)}" aria-label="${esc(tip)}" role="img">
+      <svg viewBox="0 0 28 28"><circle cx="14" cy="14" r="${r}" class="track"/><circle cx="14" cy="14" r="${r}" class="bar" style="stroke:${color}" stroke-dasharray="${dash.toFixed(1)} ${c.toFixed(1)}" transform="rotate(-90 14 14)"/></svg>
+      <span class="pct">${p}</span><span class="lbl">${label}</span></div>`;
+  };
+  return `<div class="rings">${ring(u.fiveHour, "5h", S.fiveHour)}${ring(u.weekly, "7d", S.weekly)}</div>`;
+}
+function render() {
+  const M = model(), S = L();
+  document.documentElement.lang = lang() === "zh" ? "zh-Hans" : "en";
+  document.body.className = `${data.settings.side === "left" ? "left" : "right"} ${data.settings.collapsed ? "folded" : ""}`;
+  document.getElementById("tabs").innerHTML = tabsHTML(M);
+  if (data.settings.collapsed) return;
+
+  const search = document.getElementById("search");
+  search.placeholder = S.search; search.setAttribute("aria-label", S.search);
+  const count = k => M.rows.filter(r => k === "all" || (k === "running" ? r.status === "running" : isTodo(r.status))).length;
+  const segBtn = (k, label) => `<button type="button" data-filter="${k}" aria-pressed="${ui.filter === k}">${label}<span class="n">${count(k)}</span></button>`;
+  document.getElementById("seg").innerHTML = segBtn("all", S.all) + segBtn("running", S.running) + segBtn("todo", S.todo);
+  const hint = document.getElementById("hint");
+  hint.hidden = data.canFollow;
+  hint.innerHTML = data.canFollow ? "" : `<span>${S.axHint}</span><button type="button" data-ax>${S.axAllow}</button>`;
+
+  const list = document.getElementById("list");
+  const keep = list.scrollTop;
+  if (data.error === "NO_INDEX") { list.innerHTML = `<p class="empty">${S.noIndex}</p>`; return; }
+  const unfiled = { id: NONE, name: S.unfiled, color: "#8e8e93", collapsed: false };
+  let html = (M.filtering ? "" : inboxHTML(M)) + M.children(undefined).map(f => groupHTML(M, f, false)).join("") + (M.projectsIn(NONE).length ? groupHTML(M, unfiled, false) : "");
+  if (M.filtering && !html.includes("data-open")) html = `<p class="empty">${S.noMatch}</p>`;
+  if (!M.filtering) html += `<button type="button" class="newgroup" data-newgroup>＋ ${S.newGroup}</button>`;
+  list.innerHTML = html;
+  list.scrollTop = keep;
+  const field = list.querySelector(".rename");
+  if (field) { field.focus(); field.select(); }
+  watchInView();
+}
+
+/* the tab of the group at the top of the list stands out */
+let io;
+function watchInView() {
+  io?.disconnect();
+  const list = document.getElementById("list");
+  io = new IntersectionObserver(entries => {
+    const top = [...list.querySelectorAll(":scope > .grp")].find(g => g.getBoundingClientRect().bottom > list.getBoundingClientRect().top + 40);
+    const id = top?.dataset.zone ?? null;
+    if (id !== ui.inView) { ui.inView = id; document.querySelectorAll(".tab").forEach(t => t.classList.toggle("on", t.dataset.tab === id)); }
+  }, { root: list, threshold: [0, .5, 1] });
+  list.querySelectorAll(":scope > .grp").forEach(g => io.observe(g));
+}
+
+/* ---------- native menus ---------- */
+let menuSeq = 0;
+const menuWaits = new Map();
+function nativeMenu(items, x, y) {
+  const request = `m${++menuSeq}`;
+  return new Promise(resolve => {
+    menuWaits.set(request, resolve);
+    post({ type: "menu", request, items, x, y });
+    if (!window.webkit) resolve(null);
+  });
+}
+const colorWaits = new Map();
+function pickColor(hex) {
+  const request = `c${++menuSeq}`;
+  return new Promise(resolve => { colorWaits.set(request, resolve); post({ type: "pickColor", request, hex }); });
+}
+function colorItems(current, withFollow) {
+  return [
+    ...SWATCHES.map(([zh, en, hex]) => ({ id: "color:" + hex, title: lang() === "zh" ? zh : en, color: hex, checked: hex === current })),
+    { separator: true },
+    ...(withFollow ? [{ id: "follow", title: L().follow }] : []),
+    { id: "custom", title: L().custom },
+  ];
+}
+function moveItems(current) {
+  const M = model();
+  const list = [...M.children(undefined).flatMap(t => [t, ...M.children(t.id)]), { id: NONE, name: L().unfiled, color: "#8e8e93" }];
+  return list.map(f => ({ id: "move:" + f.id, title: (f.parentId ? "    " : "") + f.name, color: f.color, checked: f.id === current }));
+}
+function toast(text) {
+  const t = document.getElementById("toast");
+  t.textContent = text; t.classList.add("on");
+  clearTimeout(toast.timer); toast.timer = setTimeout(() => t.classList.remove("on"), 1400);
+}
+
+async function groupMenu(f, x, y) {
+  const S = L();
+  const pick = await nativeMenu([
+    { id: "rename", title: S.rename },
+    ...(f.parentId ? [] : [{ id: "child", title: S.addChild }]),
+    { id: "color", title: S.color, items: colorItems(f.color, false) },
+    { separator: true },
+    { id: "up", title: S.up }, { id: "down", title: S.down },
+    { separator: true },
+    { id: "delete", title: S.remove, destructive: true },
+  ], x, y);
+  if (!pick) return;
+  if (pick === "rename") { ui.renaming = f.id; render(); }
+  else if (pick === "child") addGroup(f.id);
+  else if (pick === "up" || pick === "down") save(c => moveGroup(c, f.id, pick === "up" ? -1 : 1));
+  else if (pick === "delete") save(c => deleteGroup(c, f.id));
+  else if (pick.startsWith("color:")) setGroupColor(f.id, pick.slice(6));
+  else if (pick === "custom") { const hex = await pickColor(f.color); if (hex) setGroupColor(f.id, hex); }
+}
+function setGroupColor(id, hex) { save(c => { const g = c.folders.find(x => x.id === id); if (g) g.color = hex; return c; }); }
+
+async function projectMenu(key, x, y) {
+  const M = model(), S = L();
+  const folder = M.c.folders.find(f => f.id === M.projectFolderOf(key));
+  const color = M.c.projectColor[key] || folder?.color || "#8e8e93";
+  const pick = await nativeMenu([
+    { id: "color", title: S.color, items: colorItems(color, !!M.c.projectColor[key]) },
+    { id: "move", title: S.moveTo, items: moveItems(M.projectFolderOf(key)) },
+    { separator: true },
+    ...(key !== SCRATCH ? [{ id: "reveal", title: S.reveal }, { id: "copypath", title: S.copyPath }] : []),
+  ], x, y);
+  if (!pick) return;
+  if (pick.startsWith("color:")) save(c => { c.projectColor[key] = pick.slice(6); return c; });
+  else if (pick === "follow") save(c => { delete c.projectColor[key]; return c; });
+  else if (pick === "custom") { const hex = await pickColor(color); if (hex) save(c => { c.projectColor[key] = hex; return c; }); }
+  else if (pick.startsWith("move:")) fileProject(key, pick.slice(5));
+  else if (pick === "reveal") post({ type: "reveal", path: key });
+  else if (pick === "copypath") { post({ type: "copy", text: key }); toast(S.copied); }
+}
+async function sessionMenu(id, x, y) {
+  const M = model(), S = L();
+  const row = M.rows.find(r => r.id === id);
+  const pick = await nativeMenu([
+    { id: "open", title: S.open },
+    { separator: true },
+    { id: "link", title: S.copyLink },
+    { id: "id", title: S.copyId },
+    { separator: true },
+    { id: "move", title: S.moveTo, items: moveItems(row ? M.folderOf(row) : NONE) },
+  ], x, y);
+  if (!pick) return;
+  if (pick === "open") post({ type: "open", id });
+  else if (pick === "link") { post({ type: "copy", text: `claude://claude.ai/epitaxy/${id}` }); toast(S.copied); }
+  else if (pick === "id") { post({ type: "copy", text: id }); toast(S.copied); }
+  else if (pick.startsWith("move:")) { const to = pick.slice(5); save(c => { if (to === NONE) delete c.sessionFolder[id]; else c.sessionFolder[id] = to; return c; }); }
+}
+/* ---------- edits ---------- */
+function addGroup(parentId) {
+  const id = `f-${Date.now()}`;
+  if (data.settings.collapsed) post({ type: "setCollapsed", value: false });
+  save(c => {
+    const parent = c.folders.find(f => f.id === parentId);
+    const used = new Set(c.folders.map(f => f.color));
+    const color = parent ? parent.color : (SWATCHES.map(s => s[2]).find(h => !used.has(h)) || "#3b82f6");
+    c.folders.push({ id, name: parent ? L().newSub : L().newTop, color, collapsed: false, ...(parent ? { parentId } : {}) });
+    if (parent) parent.collapsed = false;
+    return c;
+  });
+  ui.renaming = id; render();
+}
+function moveGroup(c, id, dir) {
+  const me = c.folders.find(f => f.id === id); if (!me) return c;
+  const sibs = c.folders.filter(f => (f.parentId || undefined) === (me.parentId || undefined));
+  const other = sibs[sibs.indexOf(me) + dir]; if (!other) return c;
+  const a = c.folders.indexOf(me), b = c.folders.indexOf(other);
+  [c.folders[a], c.folders[b]] = [c.folders[b], c.folders[a]];
+  return c;
+}
+function deleteGroup(c, id) {
+  const gone = c.folders.find(f => f.id === id);
+  c.folders = c.folders.filter(f => f.id !== id).map(f => f.parentId === id ? { ...f, parentId: gone?.parentId } : f);
+  for (const k of Object.keys(c.projectFolder)) if (c.projectFolder[k] === id) delete c.projectFolder[k];
+  for (const k of Object.keys(c.sessionFolder)) if (c.sessionFolder[k] === id) delete c.sessionFolder[k];
+  return c;
+}
+function fileProject(key, to) {
+  const ids = new Set(data.rows.filter(r => projectKey(r.cwd || "?") === key).map(r => r.id));
+  save(c => {
+    if (to === NONE) delete c.projectFolder[key]; else c.projectFolder[key] = to;
+    for (const k of Object.keys(c.sessionFolder)) if (ids.has(k)) delete c.sessionFolder[k];
+    return c;
+  });
+}
+function finishRename(field) {
+  const name = field.value.trim(), id = field.dataset.rename;
+  ui.renaming = null;
+  if (name) save(c => { const g = c.folders.find(f => f.id === id); if (g) g.name = name; return c; }); else render();
+}
+
+/* ---------- events ---------- */
+document.addEventListener("click", e => {
+  const b = e.target.closest("button"); if (!b) return;
+  if (b.dataset.filter) { ui.filter = b.dataset.filter; render(); }
+  else if (b.dataset.open) post({ type: "open", id: b.dataset.open });
+  else if (b.dataset.toggleGroup && b.dataset.toggleGroup !== NONE && !e.target.closest(".rename")) save(c => { const g = c.folders.find(x => x.id === b.dataset.toggleGroup); if (g) g.collapsed = !g.collapsed; return c; });
+  else if (b.dataset.toggleProject) { const k = b.dataset.toggleProject; ui.expanded.has(k) ? ui.expanded.delete(k) : ui.expanded.add(k); render(); }
+  else if (b.dataset.all) { const k = "all:" + b.dataset.all; ui.expanded.has(k) ? ui.expanded.delete(k) : ui.expanded.add(k); render(); }
+  else if (b.dataset.tab) {
+    if (data.settings.collapsed) { post({ type: "setCollapsed", value: false }); ui.pendingScroll = b.dataset.tab; return; }
+    scrollToGroup(b.dataset.tab);
+  }
+  else if (b.hasAttribute("data-newgroup")) addGroup(undefined);
+  else if (b.hasAttribute("data-ax")) post({ type: "askAccessibility" });
+  else if (b.id === "refresh") post({ type: "refresh" });
+  else if (b.id === "fold") post({ type: "setCollapsed", value: !data.settings.collapsed });
+  else if (b.id === "addgroup") addGroup(undefined);
+  else if (b.id === "swapside") post({ type: "setSide", side: data.settings.side === "left" ? "right" : "left" });
+  else if (b.id === "lang") save(c => { c.lang = lang() === "zh" ? "en" : "zh"; return c; });
+});
+function scrollToGroup(id) {
+  const g = document.getElementById("g-" + id); if (!g) return;
+  if (g.classList.contains("closed") && id !== NONE) save(c => { const x = c.folders.find(f => f.id === id); if (x) x.collapsed = false; return c; });
+  document.getElementById("g-" + id)?.scrollIntoView({ block: "start" });
+}
+document.addEventListener("contextmenu", e => {
+  e.preventDefault();
+  const s = e.target.closest("[data-session]"), p = e.target.closest("[data-project]"), g = e.target.closest("[data-group]"), t = e.target.closest("[data-tab]");
+  const id = s?.dataset.session ?? p?.dataset.project ?? g?.dataset.group ?? t?.dataset.tab;
+  if (s) sessionMenu(id, e.clientX, e.clientY);
+  else if (p) projectMenu(id, e.clientX, e.clientY);
+  else if ((g || t) && id !== NONE) { const f = config().folders.find(x => x.id === id); if (f) groupMenu(f, e.clientX, e.clientY); }
+});
+document.addEventListener("keydown", e => {
+  const field = e.target.closest?.(".rename");
+  if (field && e.key === "Enter") finishRename(field);
+  if (e.key === "Escape" && ui.renaming) { ui.renaming = null; render(); }
+});
+document.addEventListener("focusout", e => { const field = e.target.closest?.(".rename"); if (field && ui.renaming) finishRename(field); });
+document.getElementById("search").addEventListener("input", e => { ui.query = e.target.value; render(); });
+
+/* drag a project or session onto a group or its tab */
+let dragging = null;
+document.addEventListener("dragstart", e => {
+  const s = e.target.closest?.("[data-session]"), p = e.target.closest?.("[data-project]");
+  dragging = s ? { kind: "session", id: s.dataset.session } : p ? { kind: "project", id: p.dataset.project } : null;
+  if (!dragging) return;
+  e.dataTransfer.effectAllowed = "move"; e.dataTransfer.setData("text/plain", dragging.id);
+  (s || p).classList.add("dragging");
+});
+document.addEventListener("dragend", () => { dragging = null; document.querySelectorAll(".dragging,.drop").forEach(x => x.classList.remove("dragging", "drop")); });
+document.addEventListener("dragover", e => {
+  const z = e.target.closest?.("[data-zone]"); if (!dragging || !z) return;
+  e.preventDefault();
+  document.querySelectorAll(".drop").forEach(x => x !== z && x.classList.remove("drop"));
+  z.classList.add("drop");
+});
+document.addEventListener("drop", e => {
+  const z = e.target.closest?.("[data-zone]"); if (!dragging || !z) return;
+  e.preventDefault();
+  const to = z.dataset.zone;
+  if (dragging.kind === "project") fileProject(dragging.id, to);
+  else { const id = dragging.id; save(c => { if (to === NONE) delete c.sessionFolder[id]; else c.sessionFolder[id] = to; return c; }); }
+});
+
+/* width: drag the inner edge */
+(() => {
+  const grip = document.getElementById("grip");
+  let x0 = 0, w0 = 0, timer;
+  grip.addEventListener("pointerdown", e => { x0 = e.screenX; w0 = innerWidth; grip.setPointerCapture(e.pointerId); });
+  grip.addEventListener("pointermove", e => {
+    if (!grip.hasPointerCapture(e.pointerId)) return;
+    const dx = e.screenX - x0, w = data.settings.side === "left" ? w0 + dx : w0 - dx;
+    clearTimeout(timer); timer = setTimeout(() => post({ type: "setWidth", width: w }), 16);
+  });
+})();
+
+/* ---------- from the app ---------- */
+window.ST = {
+  update(next) {
+    data = { ...data, ...next };
+    if (next.config !== undefined) ensureLayout();
+    render();
+    if (ui.pendingScroll && !data.settings.collapsed) { const id = ui.pendingScroll; ui.pendingScroll = null; requestAnimationFrame(() => scrollToGroup(id)); }
+  },
+  menuDone(request, id) { const r = menuWaits.get(request); menuWaits.delete(request); r?.(id); },
+  colorDone(request, hex) { const r = colorWaits.get(request); colorWaits.delete(request); r?.(hex); },
+};
+render();
+</script>
+</body>
+</html>
