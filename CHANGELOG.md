@@ -3,6 +3,15 @@
 What changed in each version of CC Same. The app shows these notes after it updates, and under
 Settings › Updates.
 
+## Unreleased
+
+### New
+
+- **Enchanting**: a place at the top of the side panel for the sessions you are working on. Drag them
+  there one by one; each shows the colour and the name of its group, and a click on the name goes there.
+- **New session from the panel**, from the top, a group, a project or Enchanting. The session is filed
+  where you started it.
+
 ## 0.4.1 - 2026-12-08
 
 ### Improved

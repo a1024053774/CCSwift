@@ -235,6 +235,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKScriptMessageHandler
             if let id = body["id"] as? String, let url = URL(string: "claude://claude.ai/epitaxy/\(id)") {
                 NSWorkspace.shared.open(url)
             }
+        case "newSession":
+            newSession(in: body["path"] as? String)
+        case "chooseFolder":
+            chooseFolder(request: body["request"] as? String ?? "")
         case "saveConfig":
             if let config = body["config"] { store.writeConfig(config) }
         case "setCollapsed":
@@ -276,6 +280,29 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKScriptMessageHandler
         default:
             break
         }
+    }
+
+    // MARK: new sessions
+
+    /// Claude opens a new session's draft, in `folder` when there is one.
+    private func newSession(in folder: String?) {
+        var isFolder: ObjCBool = false
+        if let folder, !FileManager.default.fileExists(atPath: folder, isDirectory: &isFolder) || !isFolder.boolValue {
+            web.evaluateJavaScript("window.ST && ST.folderGone()")
+            return
+        }
+        NSWorkspace.shared.open(ClaudeLink.newSession(in: folder))
+    }
+
+    /// The chosen folder goes back as ST.menuDone(request, path), or null.
+    private func chooseFolder(request: String) {
+        let picker = NSOpenPanel()
+        picker.canChooseFiles = false
+        picker.canChooseDirectories = true
+        picker.canCreateDirectories = true
+        NSApp.activate(ignoringOtherApps: true)
+        let path = picker.runModal() == .OK ? picker.url?.path : nil
+        web.evaluateJavaScript("window.ST && ST.menuDone(\(Self.jsString(request)), \(path.map(Self.jsString) ?? "null"))")
     }
 
     // MARK: native menus and colour picking

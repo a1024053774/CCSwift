@@ -158,3 +158,17 @@ private func session(_ id: String, ended: Double = 0, shown: Double = 0, sent: D
 
     @Test func noIndexIsToldApartFromNoSessions() { #expect(titles() == nil) }
 }
+
+/// Claude reads the link with URLSearchParams, so the folder must come out of a form decode unchanged.
+@Test func aNewSessionLinkKeepsTheFolderAsItIs() {
+    func folder(_ link: URL) -> String? {
+        link.query()?.replacingOccurrences(of: "folder=", with: "").replacingOccurrences(of: "+", with: " ").removingPercentEncoding
+    }
+    for path in ["/Users/ada/My Code/C++ & co/a?b#c=d%20", "/Users/ada/国产 Jev"] {
+        let link = ClaudeLink.newSession(in: path)
+        #expect(link.absoluteString.hasPrefix("claude://code/new?folder="))
+        #expect(link.query()?.contains("&") == false)
+        #expect(folder(link) == path)
+    }
+    #expect(ClaudeLink.newSession(in: nil).absoluteString == "claude://code/new")
+}

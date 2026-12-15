@@ -49,6 +49,13 @@ Turn it on on the window's **Side panel** tab, or with **Show side panel** in th
   edge. It folds to a strip of coloured tabs, from the panel or from the menu bar.
 - **Hide with Claude** hides the panel while another app is in front. Turned off, the panel stays
   beside Claude's window, behind whatever covers that.
+- **Enchanting**: the sessions you are working on, at the top of the panel and on its own tab. Drag a
+  session there, press ✦ on it, or use its right-click menu. Each one keeps the colour and the name of
+  its group, also after you move it or recolour the group; click the name to see it there. It only
+  points to the session, which stays in its group.
+- **New session**: the pencil at the top starts one in a recent project or any folder. **＋** on a
+  group, a project or Enchanting does the same there. Claude opens the draft; once you send the first
+  message (within 30 minutes), the session is filed where you started it.
 - **5-hour and weekly usage** as two rings. Claude Desktop may refresh its own figures only once a
   day. To have them follow every answer, turn on **Live usage** on the Side panel tab. It has Claude
   Code install a small mod, the same as:
