@@ -3,6 +3,15 @@
 What changed in each version of CC Same. The app shows these notes after it updates, and under
 Settings › Updates.
 
+## Unreleased
+
+### Changed
+
+- **Needs you and Running are back on top**, above Enchanting, and list every session again, those in
+  Enchanting too.
+- **Enchanting has its own look**: a twilight violet with lilac and gold and a sparkle for a mark,
+  after Taylor Swift's *Enchanted*.
+
 ## 0.4.2 - 2026-12-14
 
 ### New

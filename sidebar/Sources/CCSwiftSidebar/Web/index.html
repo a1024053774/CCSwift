@@ -193,16 +193,46 @@ body.folded .pages { display: none; }
 .allhandled { margin-left: auto; padding: 2px 7px; border-radius: 6px; font-weight: 500; font-size: 11px; color: var(--ink-2); }
 .allhandled:hover { background: var(--fill-2); color: var(--ink); }
 /* Enchanting: the sessions in hand, each on the colour of its group */
-.tab.ftab { --c: var(--ink); background: light-dark(#2b2b2e, #ececf0); color: light-dark(#fff, #1b1b1d); min-height: 78px; }
-.grp.focus { margin: 6px 0 4px; border-radius: 10px; display: grid; gap: 3px; }
-.grp.focus.drop { background: var(--fill-2); }
-.fhead { display: flex; align-items: center; gap: 6px; height: 24px; padding: 0 8px; font-size: 11.5px; font-weight: 600; color: var(--ink); }
-.fhead > svg { width: 13px; height: 13px; flex: none; }
-.fempty { margin: 0 2px; padding: 9px 8px; border-radius: 8px; border: 1px dashed var(--ink-3); color: var(--ink-3); font-size: 11.5px; text-align: center; }
-.fbox { position: relative; border-radius: 8px; padding: 6px 34px 6px 13px; background: color-mix(in oklab, var(--c) 13%, transparent); }
+/* Enchanting: twilight violet, lilac light and a little gold, a night that sparkles.
+   Its rows keep the colour of their own group; only the frame around them is enchanted. */
+:root { --en-1: #2a1d5c; --en-2: #6c46e0; --en-3: #b08cff; --en-4: #e9d8ff; --en-gold: #f4cf7a; }
+.tab.ftab {
+  --c: var(--en-2); color: #fff; min-height: 96px; gap: 5px; opacity: .9;
+  background:
+    radial-gradient(1.2px 1.2px at 30% 18%, #fff 60%, transparent), radial-gradient(1px 1px at 70% 46%, rgb(255 255 255 / .8) 60%, transparent),
+    radial-gradient(1.3px 1.3px at 38% 78%, var(--en-gold) 60%, transparent), linear-gradient(180deg, var(--en-1), var(--en-2) 55%, var(--en-3));
+  box-shadow: inset 0 0 0 .5px rgb(255 255 255 / .18), 0 2px 8px rgb(108 70 224 / .35);
+}
+.tab.ftab .tmark { writing-mode: horizontal-tb; display: grid; }
+.tab.ftab .tmark .mark { width: 13px; height: 13px; filter: drop-shadow(0 0 3px rgb(233 216 255 / .7)); }
+.mark { width: 15px; height: 15px; flex: none; overflow: visible; }
+@media (prefers-reduced-motion: no-preference) {
+  .mark .twinkle { transform-origin: 12.9px 3.2px; animation: twinkle 3.6s ease-in-out infinite; }
+}
+@keyframes twinkle { 0%, 70%, 100% { opacity: 1; scale: 1; } 82% { opacity: .35; scale: .6; } }
+.grp.focus {
+  margin: 8px 0 6px; padding: 4px 4px 5px; border-radius: 12px; display: grid; gap: 3px; position: relative;
+  background:
+    radial-gradient(1.2px 1.2px at 88% 14%, color-mix(in oklab, var(--en-gold) 90%, transparent) 60%, transparent),
+    radial-gradient(1px 1px at 62% 9%, color-mix(in oklab, var(--en-3) 80%, transparent) 60%, transparent),
+    radial-gradient(120% 90% at 0% 0%, color-mix(in oklab, var(--en-3) 22%, transparent), transparent 70%),
+    linear-gradient(160deg, color-mix(in oklab, var(--en-4) 30%, transparent), color-mix(in oklab, var(--en-2) 10%, transparent));
+  box-shadow: inset 0 0 0 1px color-mix(in oklab, var(--en-3) 30%, transparent);
+}
+.grp.focus.drop { box-shadow: inset 0 0 0 1.5px var(--en-3), 0 0 14px color-mix(in oklab, var(--en-3) 45%, transparent); }
+.fhead { display: flex; align-items: center; gap: 6px; height: 26px; padding: 0 6px; font-size: 12px; font-weight: 650; color: var(--ink); }
+.fhead .mark { filter: drop-shadow(0 0 2.5px color-mix(in oklab, var(--en-3) 70%, transparent)); }
+.gname.ench {
+  flex: none; letter-spacing: .02em;
+  background: linear-gradient(90deg, light-dark(var(--en-2), var(--en-4)), light-dark(#9a5fd8, var(--en-3)) 60%, light-dark(#c07a3a, var(--en-gold)));
+  -webkit-background-clip: text; background-clip: text; color: transparent;
+}
+.fempty { margin: 0 2px 1px; padding: 10px 8px; border-radius: 9px; border: 1px dashed color-mix(in oklab, var(--en-3) 60%, transparent); color: light-dark(color-mix(in oklab, var(--en-2) 70%, var(--ink-2)), var(--en-4)); font-size: 11.5px; text-align: center; opacity: .85; }
+.fbox { background-color: light-dark(rgb(255 255 255 / .55), rgb(0 0 0 / .18)); }
+.fbox { position: relative; border-radius: 8px; padding: 6px 34px 6px 13px; background-image: linear-gradient(color-mix(in oklab, var(--c) 14%, transparent), color-mix(in oklab, var(--c) 14%, transparent)); }
 .fbox.two { padding-right: 58px; }
 .fbox::before { content: ""; position: absolute; left: 4px; top: 7px; bottom: 7px; width: 3px; border-radius: 2px; background: var(--c); }
-.fbox:hover { background: color-mix(in oklab, var(--c) 20%, transparent); }
+.fbox:hover { background-image: linear-gradient(color-mix(in oklab, var(--c) 22%, transparent), color-mix(in oklab, var(--c) 22%, transparent)); }
 .frow { display: flex; align-items: baseline; gap: 8px; width: 100%; }
 .frow::after { content: ""; position: absolute; inset: 0; }
 .frow .it { flex: 1; min-width: 0; font-size: 12.5px; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -407,7 +437,11 @@ function model() {
 /* ---------- render ---------- */
 const CHEV = '<svg class="chev" viewBox="0 0 10 10" aria-hidden="true"><path d="M2.5 3.8L5 6.3l2.5-2.5" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg>';
 const RANK = { asking: 0, unread: 1, running: 2, idle: 3 };
-const PIN = '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linejoin="round" aria-hidden="true"><path d="M8 1.8c.5 3.6 2 5.4 6 6.2-4 .8-5.5 2.6-6 6.2-.5-3.6-2-5.4-6-6.2 4-.8 5.5-2.6 6-6.2z"/></svg>';
+/* Enchanting's mark: a sparkle and a small gold star, lavender into violet, like a lit-up night. */
+const SPARK = '<path d="M7 2.4c.5 3.4 1.8 5 5.1 5.6-3.3.6-4.6 2.2-5.1 5.6-.5-3.4-1.8-5-5.1-5.6 3.3-.6 4.6-2.2 5.1-5.6z"/>';
+const STAR = '<path d="M12.9 1.2c.2 1.2.7 1.8 1.9 2-1.2.2-1.7.8-1.9 2-.2-1.2-.7-1.8-1.9-2 1.2-.2 1.7-.8 1.9-2z"/>';
+const PIN = `<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linejoin="round" aria-hidden="true">${SPARK}${STAR}</svg>`;
+const ENCHANT = `<svg class="mark" viewBox="0 0 16 16" aria-hidden="true"><defs><linearGradient id="ench" x1="2" y1="3" x2="12" y2="14" gradientUnits="userSpaceOnUse"><stop offset="0" stop-color="#e9d8ff"/><stop offset=".5" stop-color="#b08cff"/><stop offset="1" stop-color="#6c46e0"/></linearGradient></defs><g fill="url(#ench)">${SPARK}</g><g class="twinkle" fill="#f4cf7a">${STAR}</g></svg>`;
 const PLUS = '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" aria-hidden="true"><path d="M8 3.2v9.6M3.2 8h9.6"/></svg>';
 const COMPOSE = '<path d="M7.5 2.8H4A1.5 1.5 0 0 0 2.5 4.3V12A1.5 1.5 0 0 0 4 13.5h7.7a1.5 1.5 0 0 0 1.5-1.5V8.5"/><path d="M12.3 2.3l1.4 1.4L8.2 9.2l-2 .6.6-2z"/>';
 function sessionHTML(r) {
@@ -465,12 +499,12 @@ function focusHTML(M) {
       ${tick}<button type="button" class="tick out" data-focus-remove="${esc(r.id)}" title="${S.focusRemove}" aria-label="${S.focusRemove}"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" aria-hidden="true"><path d="M4.5 4.5l7 7M11.5 4.5l-7 7"/></svg></button></div>`;
   };
   return `<section class="grp focus" data-zone="${FOCUS}" id="g-${FOCUS}">
-    <div class="fhead">${PIN}<span class="gname">${FOCUS_NAME}</span>${M.focus.length ? `<span class="meta">${M.focus.length}</span>` : ""}<button type="button" class="quick" data-new-menu="${FOCUS}" title="${S.newSession}" aria-label="${S.newSession}">${PLUS}</button></div>
+    <div class="fhead">${ENCHANT}<span class="gname ench">${FOCUS_NAME}</span>${M.focus.length ? `<span class="meta">${M.focus.length}</span>` : ""}<button type="button" class="quick" data-new-menu="${FOCUS}" title="${S.newSession}" aria-label="${S.newSession}">${PLUS}</button></div>
     ${M.focus.length ? M.focus.map(row).join("") : `<p class="fempty">${S.focusEmpty}</p>`}</section>`;
 }
 const TICK = '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3.6 8.4l2.9 2.9 5.9-6.4"/></svg>';
-/** What Enchanting does not already show at the top. */
-const waiting = M => M.rows.filter(r => isTodo(r.status) && !M.c.focus.includes(r.id));
+/** Everything that waits on the person; the inbox shows it all, Enchanting included. */
+const waiting = M => M.rows.filter(r => isTodo(r.status));
 function inboxHTML(M) {
   const S = L();
   const colorOf = r => {
@@ -489,7 +523,7 @@ function inboxHTML(M) {
       <span class="isub"><span class="st ${r.status}" aria-hidden="true"><i></i></span><span>${esc(label)} · ${esc(name)}</span></span></button>${done}</div>`;
   };
   const todo = waiting(M).sort((a, b) => RANK[a.status] - RANK[b.status] || b.lastActivityAt - a.lastActivityAt);
-  const running = M.rows.filter(r => r.status === "running" && !M.c.focus.includes(r.id)).sort((a, b) => b.lastActivityAt - a.lastActivityAt);
+  const running = M.rows.filter(r => r.status === "running").sort((a, b) => b.lastActivityAt - a.lastActivityAt);
   if (!todo.length && !running.length) return "";
   return `<div class="inbox">
     ${todo.length ? `<div class="ihead">${S.needsYou}<span class="n">${todo.length}</span>${todo.length > 1 ? `<button type="button" class="allhandled" data-all-handled>${S.allHandled}</button>` : ""}</div>${todo.map(row).join("")}` : ""}
@@ -503,7 +537,7 @@ function tabsHTML(M) {
   const tops = M.children(undefined);
   const unfiled = M.projectsIn(NONE).length || M.rows.some(r => M.folderOf(r) === NONE);
   const asks = M.focus.filter(r => isTodo(r.status)).length;
-  const focusTab = `<button type="button" class="tab ftab ${ui.inView === FOCUS ? "on" : ""}" data-tab="${FOCUS}" data-zone="${FOCUS}" title="${FOCUS_NAME}">${FOCUS_NAME}${asks ? `<span class="badge">${asks}</span>` : ""}</button>`;
+  const focusTab = `<button type="button" class="tab ftab ${ui.inView === FOCUS ? "on" : ""}" data-tab="${FOCUS}" data-zone="${FOCUS}" title="${FOCUS_NAME}"><span class="tmark">${ENCHANT}</span>${FOCUS_NAME}${asks ? `<span class="badge">${asks}</span>` : ""}</button>`;
   return tool("fold", data.settings.collapsed ? S.unfold : S.fold, foldPath)
     + accountHTML()
     + (data.settings.collapsed ? tool("compose", S.newSession, COMPOSE) : "")
@@ -579,7 +613,7 @@ function render() {
   const keep = list.scrollTop;
   if (data.error === "NO_INDEX") { list.innerHTML = `<p class="empty">${S.noIndex}</p>`; return; }
   const unfiled = { id: NONE, name: S.unfiled, color: "#8e8e93", collapsed: false };
-  let html = (M.filtering ? "" : focusHTML(M) + inboxHTML(M)) + M.children(undefined).map(f => groupHTML(M, f, false)).join("") + (M.projectsIn(NONE).length ? groupHTML(M, unfiled, false) : "");
+  let html = (M.filtering ? "" : inboxHTML(M) + focusHTML(M)) + M.children(undefined).map(f => groupHTML(M, f, false)).join("") + (M.projectsIn(NONE).length ? groupHTML(M, unfiled, false) : "");
   if (M.filtering && !html.includes("data-open")) html = `<p class="empty">${S.noMatch}</p>`;
   if (!M.filtering) html += `<button type="button" class="newgroup" data-newgroup>＋ ${S.newGroup}</button>`;
   list.innerHTML = html;

@@ -49,10 +49,11 @@ Turn it on on the window's **Side panel** tab, or with **Show side panel** in th
   edge. It folds to a strip of coloured tabs, from the panel or from the menu bar.
 - **Hide with Claude** hides the panel while another app is in front. Turned off, the panel stays
   beside Claude's window, behind whatever covers that.
-- **Enchanting**: the sessions you are working on, at the top of the panel and on its own tab. Drag a
-  session there, press ✦ on it, or use its right-click menu. Each one keeps the colour and the name of
+- **Enchanting**: the sessions you are working on, right under what needs you and what is running,
+  with its own tab. Named after Taylor Swift's *Enchanted*, it has a twilight look: violet, lilac
+  and a little gold, with a sparkle as its mark. Drag a session there, press ✦ on it, or use its right-click menu. Each one keeps the colour and the name of
   its group, also after you move it or recolour the group; click the name to see it there. It only
-  points to the session, which stays in its group.
+  points to the session, which stays in its group, and in Needs you or Running while it waits or runs.
 - **New session**: the pencil at the top starts one in a recent project or any folder. **＋** on a
   group, a project or Enchanting does the same there. Claude opens the draft; once you send the first
   message (within 30 minutes), the session is filed where you started it.
